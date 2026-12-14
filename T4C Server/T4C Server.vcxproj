@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
       <Configuration>Debug</Configuration>
@@ -14,7 +14,7 @@
     <ProjectGuid>{04A700FE-161C-43CC-BB40-6AF5C0481633}</ProjectGuid>
     <RootNamespace>T4C Server</RootNamespace>
     <Keyword>MFCProj</Keyword>
-    <WindowsTargetPlatformVersion>10.0.14393.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <SccProjectName>SAK</SccProjectName>
     <SccAuxPath>SAK</SccAuxPath>
     <SccLocalPath>SAK</SccLocalPath>
@@ -23,14 +23,14 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
-    <PlatformToolset>v140</PlatformToolset>
+    <PlatformToolset>v143</PlatformToolset>
     <UseOfMfc>Static</UseOfMfc>
     <UseOfAtl>Dynamic</UseOfAtl>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
-    <PlatformToolset>v140</PlatformToolset>
+    <PlatformToolset>v143</PlatformToolset>
     <UseOfMfc>Static</UseOfMfc>
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
@@ -94,7 +94,7 @@
     </ResourceCompile>
     <Link>
       <AdditionalOptions>/FIXED:NO /SECTION:SHARED_INSTANCE,RWS %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>$(SolutionDir)ServerRelease\Crypto.lib;imagehlp.lib;odbc32.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)ServerRelease\Crypto.lib;imagehlp.lib;odbc32.lib;delayimp.lib;$(ProjectDir)..\rust\collision\target\i686-pc-windows-msvc\release\t4c_collision.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <OutputFile>$(SolutionDir)ServerRelease\T4C Server.exe</OutputFile>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <IgnoreSpecificDefaultLibraries>libcp.lib;LIBC.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
@@ -144,7 +144,7 @@ copy /Y "$(SolutionDir)Server$(Configuration)\$(TargetFileName)" "$(SolutionDir)
     </ResourceCompile>
     <Link>
       <AdditionalOptions>/SECTION:SHARED_INSTANCE,RWS %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>$(SolutionDir)ServerDebug\Crypto.lib;imagehlp.lib;odbc32.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)ServerDebug\Crypto.lib;imagehlp.lib;odbc32.lib;delayimp.lib;$(ProjectDir)..\rust\collision\target\i686-pc-windows-msvc\release\t4c_collision.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <OutputFile>$(SolutionDir)ServerDebug\T4C Server.exe</OutputFile>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <EnableUAC>false</EnableUAC>
@@ -1587,6 +1587,7 @@ copy /Y "$(SolutionDir)Server$(Configuration)\$(TargetFileName)" "$(SolutionDir)
     <ClInclude Include="World Objects\StandardObject.h" />
     <ClInclude Include="World Objects\Sword.h" />
     <ClInclude Include="World Objects\World Objects.h" />
+    <ClInclude Include="RustCollision.h" />
     <ClInclude Include="WorldMap.h" />
     <ClInclude Include="_item.h" />
   </ItemGroup>
@@ -1598,6 +1599,9 @@ copy /Y "$(SolutionDir)Server$(Configuration)\$(TargetFileName)" "$(SolutionDir)
     <None Include="res\TFC Server.rc2" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="BuildRustCollision" BeforeTargets="Link" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec WorkingDirectory="$(ProjectDir)..\rust\collision" Command="cargo build --locked --release --target i686-pc-windows-msvc --target-dir target" />
+  </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

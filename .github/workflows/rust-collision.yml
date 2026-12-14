@@ -1,0 +1,42 @@
+name: Server Rust collision
+
+on:
+  pull_request:
+    paths:
+      - '**.sln'
+      - '**.vcxproj'
+      - 'T4C Server/**'
+      - 'rust/collision/**'
+      - '.github/workflows/rust-collision.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked --manifest-path rust/collision/Cargo.toml
+      - name: Compare legacy and Rust paths, then test the C++ integration
+        run: |
+          cargo build --locked --release --manifest-path rust/collision/Cargo.toml
+          clang++ -std=c++14 -O2 -ffp-contract=off -I 'T4C Server' \
+            rust/collision/tests/parite-collision.cpp rust/collision/target/release/libt4c_collision.a \
+            -lpthread -ldl -lm -o /tmp/t4c-parity
+          /tmp/t4c-parity
+          python3 rust/collision/tests/verifier-raccord.py . rust/collision/target/release/libt4c_collision.a
+  windows-build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add i686-pc-windows-msvc
+      - name: Build Server-1 with MSVC
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/Current/Bin/MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          & $msbuild 'T4C Server.sln' /m /t:Build /p:Configuration=Release /p:Platform=Win32
+          exit $LASTEXITCODE

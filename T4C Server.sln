@@ -1,13 +1,13 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio 14
-VisualStudioVersion = 14.0.25420.1
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "T4C Server", "T4C Server\T4C Server.vcxproj", "{04A700FE-161C-43CC-BB40-6AF5C0481633}"
 	ProjectSection(ProjectDependencies) = postProject
 		{434D2E0D-756D-4089-BD60-7524E4539924} = {434D2E0D-756D-4089-BD60-7524E4539924}
 	EndProjectSection
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NPC AddOn", "NPC ADDON\NPC AddOn.vcxproj", "{514EE330-FA20-4D4A-9059-ED21AD7CFCEC}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NPC AddOn", "NPC AddOn\NPC AddOn.vcxproj", "{514EE330-FA20-4D4A-9059-ED21AD7CFCEC}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NPC Arakas", "NPC Arakas\NPC Arakas.vcxproj", "{3669FD83-4155-49FB-8C55-C0AD0BF62736}"
 EndProject
