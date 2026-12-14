@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include <algorithm>
+#include <memory>
 #include "WDAFile.h"
 #include "Format.h"
 #include "Random.h"
@@ -436,7 +437,7 @@ void WDAFile::Read
     ASSERT( dwStringSize != 0xABCD );
     
     // Create a new buffer to hold the string.
-    auto_ptr< char > apBuffer( new char[ dwStringSize + 1 ] );
+    std::unique_ptr< char[] > apBuffer( new char[ dwStringSize + 1 ] );
 
     // Read the string from the file.
     Read( apBuffer.get(), dwStringSize, "a string" );
