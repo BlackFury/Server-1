@@ -40,3 +40,40 @@ jobs:
           if (-not $msbuild) { throw 'MSBuild not found' }
           & $msbuild 'T4C Server.sln' /m /t:Build /p:Configuration=Release /p:Platform=Win32
           exit $LASTEXITCODE
+      - name: Collect and verify Win32 binaries
+        shell: pwsh
+        run: |
+          $binaries = @(
+            'T4C Server.exe'
+            'gameops.dll'
+            'NPCs.dll'
+            'NPC AddOn.dll'
+            'NPC Arakas.dll'
+            'NPC RavensDust.dll'
+            'NPC Remort.dll'
+            'NPC Stoneheim.dll'
+            'NPC WindHowl.dll'
+          )
+          $package = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 't4c-server-win32')
+          foreach ($binary in $binaries) {
+            $source = Join-Path 'ServerRelease' $binary
+            $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Join-Path $PWD $source)))
+            try {
+              if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Invalid DOS header in $source" }
+              $reader.BaseStream.Position = 0x3C
+              $reader.BaseStream.Position = $reader.ReadUInt32()
+              if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x014C) {
+                throw "Expected an x86 PE binary in $source"
+              }
+            } finally {
+              $reader.Dispose()
+            }
+            Copy-Item -LiteralPath $source -Destination $package.FullName
+          }
+      - name: Upload the Windows server
+        uses: actions/upload-artifact@v4
+        with:
+          name: t4c-server-win32
+          path: ${{ runner.temp }}/t4c-server-win32/
+          if-no-files-found: error
+          retention-days: 14
