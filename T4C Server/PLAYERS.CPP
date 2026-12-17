@@ -485,9 +485,6 @@ void Players::WriteCreditDeduction( void )
             if( theApp.sAuth.bAuthentificationMethod == ODBC_AUTH ){
                 // If a credit field was specified.
                 if( !theApp.sAuth.csODBC_Credits.IsEmpty() ){
-                    // Get the ODBC authentification connection.
-                    cODBCMage *lpODBCAuth = TFCMessagesHandler::GetODBCAuth();
-
                     time_t ttCurTime;
                     time( &ttCurTime );                
 
@@ -496,6 +493,13 @@ void Players::WriteCreditDeduction( void )
                 
                     int nCredits = dwCredits - (DWORD)dOnlineTime; // Substract seconds.
                     nCredits = nCredits < 0 ? 0 : nCredits;
+
+                    if (TFCMessagesHandler::UsesDirectAuth()) {
+                        TFCMessagesHandler::WriteDirectCredits(GetAccount(), nCredits);
+                        return;
+                    }
+
+                    cODBCMage *lpODBCAuth = TFCMessagesHandler::GetODBCAuth();
 
                     TemplateList< SQL_REQUEST > *lptlSQLRequests = new TemplateList< SQL_REQUEST >;
 
@@ -1829,6 +1833,9 @@ bool Players::AccountHeartBeat()
 //  Return bool: True if the SQL dummy messages succed.
 //////////////////////////////////////////////////////////////////////////////////////////
 {
+    if (TFCMessagesHandler::UsesDirectAuth()) {
+        return TFCMessagesHandler::DirectAuthHeartbeat();
+    }
 	// If its an ODBC authentification
 	if( theApp.sAuth.bAuthentificationMethod == ODBC_AUTH ){
 		// Get the ODBC authentification connection.

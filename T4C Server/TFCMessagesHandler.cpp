@@ -207,6 +207,28 @@ cODBCMage *TFCMessagesHandler::GetODBCAuth( void )
     return &ODBCAuth;
 }
 
+bool TFCMessagesHandler::UsesDirectAuth() {
+    return useDirectAuth;
+}
+
+bool TFCMessagesHandler::DirectAuthHeartbeat() {
+    return t4c_auth_ping(directAuth.get()) == 1;
+}
+
+void TFCMessagesHandler::WriteDirectCredits(LPCTSTR account, DWORD credits) {
+    CString query;
+    query.Format("UPDATE %s SET %s=? WHERE %s=?",
+        (LPCTSTR)theApp.sAuth.csODBC_Table,
+        (LPCTSTR)theApp.sAuth.csODBC_Credits,
+        (LPCTSTR)theApp.sAuth.csODBC_Account);
+    if (t4c_auth_write_credits(directAuth.get(), query, account, credits) != 1) {
+        _LOG_DEBUG
+            LOG_GEN_ERRORS,
+            "Could not update account credits through the direct authentication connection."
+        LOG_
+    }
+}
+
 //////////////////////////////////////////////////////////////////////////////////////////
 void TFCMessagesHandler::Create( void )
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -317,10 +339,14 @@ void TFCMessagesHandler::Create( void )
 	// by Asteryh for pvp ranking
 	RegisterFunction( RQFUNC_GetPvpRanking, RQ_GetPvpRanking );
     
-    if (theApp.sAuth.bAuthentificationMethod == ODBC_AUTH) {
-        const char* url = std::getenv("T4C_AUTH_MYSQL_URL");
-        useDirectAuth = url != nullptr;
+    const char* url = std::getenv("T4C_AUTH_MYSQL_URL");
+    useDirectAuth = url != nullptr;
+    if (useDirectAuth || theApp.sAuth.bAuthentificationMethod == ODBC_AUTH) {
         if (useDirectAuth) {
+            theApp.sAuth.bAuthentificationMethod = ODBC_AUTH;
+            if (theApp.sAuth.csODBC_Table.IsEmpty()) {
+                theApp.sAuth.csODBC_Table = "T4CUsers";
+            }
             directAuth.reset(t4c_auth_open(url));
             if (!directAuth) {
                 _LOG_DEBUG

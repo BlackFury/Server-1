@@ -60,6 +60,9 @@ public:
 	static void RegisterFunction( LPPACKET_FUNC, RQ_SIZE rqRequestID );
 
     static cODBCMage *GetODBCAuth( void );
+    static bool UsesDirectAuth();
+    static bool DirectAuthHeartbeat();
+    static void WriteDirectCredits(LPCTSTR account, DWORD credits);
 
 
     static bool IsLocalIP( sockaddr_in sockAddr );

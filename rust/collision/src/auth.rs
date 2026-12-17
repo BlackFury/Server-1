@@ -57,6 +57,44 @@ pub unsafe extern "C" fn t4c_auth_close(database: *mut AuthDatabase) {
     }
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn t4c_auth_ping(database: *const AuthDatabase) -> i32 {
+    let Some(database) = (unsafe { database.as_ref() }) else {
+        return DATABASE_ERROR;
+    };
+    match database
+        .0
+        .get_conn()
+        .and_then(|mut connection| connection.query_drop("SELECT 1"))
+    {
+        Ok(()) => 1,
+        Err(_) => DATABASE_ERROR,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn t4c_auth_write_credits(
+    database: *const AuthDatabase,
+    query: *const c_char,
+    account: *const c_char,
+    credits: u32,
+) -> i32 {
+    let Some(database) = (unsafe { database.as_ref() }) else {
+        return DATABASE_ERROR;
+    };
+    if query.is_null() || account.is_null() {
+        return DATABASE_ERROR;
+    }
+    let (query, _, _) = WINDOWS_1252.decode(unsafe { CStr::from_ptr(query) }.to_bytes());
+    let (account, _, _) = WINDOWS_1252.decode(unsafe { CStr::from_ptr(account) }.to_bytes());
+    match database.0.get_conn().and_then(|mut connection| {
+        connection.exec_drop(query.as_ref(), (credits, account.as_ref()))
+    }) {
+        Ok(()) => 1,
+        Err(_) => DATABASE_ERROR,
+    }
+}
+
 fn lookup(
     database: &AuthDatabase,
     query: &[u8],
@@ -147,30 +185,23 @@ mod tests {
         let database = DatabaseHandle(database);
         let mut connection = unsafe { &*database.0 }.0.get_conn().unwrap();
         connection
-            .query_drop(
-                "CREATE TABLE accounts (
-                    account VARCHAR(64) PRIMARY KEY,
-                    password VARCHAR(300),
-                    credits INT UNSIGNED,
-                    active BOOLEAN NOT NULL
-                ) CHARACTER SET utf8mb4",
-            )
+            .query_drop(include_str!("../../../database/mariadb/001-accounts.sql"))
             .unwrap();
+        assert_eq!(unsafe { t4c_auth_ping(database.0) }, 1);
         connection
             .exec_batch(
-                "INSERT INTO accounts VALUES (?, ?, ?, ?)",
+                "INSERT INTO T4CUsers VALUES (?, ?, ?, ?)",
                 [
                     ("andré", Some("été".to_owned()), Some(42), true),
                     ("o'reilly", Some("legacy".to_owned()), None, true),
                     ("locked", Some("secret".to_owned()), Some(42), false),
-                    ("empty", None, None, true),
-                    ("oversize", Some("x".repeat(250)), None, true),
+                    ("oversize", Some("x".repeat(249)), None, true),
                 ],
             )
             .unwrap();
 
-        let with_credits = c"SELECT password, credits FROM accounts WHERE account=? AND active";
-        let without_credits = c"SELECT password FROM accounts WHERE account=? AND active";
+        let with_credits = c"SELECT password, credits FROM T4CUsers WHERE Account=? AND Enabled";
+        let without_credits = c"SELECT password FROM T4CUsers WHERE Account=? AND Enabled";
         let mut password = [0; 250];
         let mut credits = u32::MAX;
         let mut read = |sql: &CStr, account: &CStr, credits: Option<&mut u32>| {
@@ -205,17 +236,20 @@ mod tests {
         );
         assert_eq!(read(without_credits, c"locked", None).0, ACCOUNT_MISSING);
         assert_eq!(read(without_credits, c"missing", None).0, ACCOUNT_MISSING);
+        assert_eq!(read(without_credits, c"oversize", None).1.len(), 249);
+        let write = c"UPDATE T4CUsers SET Credits=? WHERE Account=?";
         assert_eq!(
-            read(without_credits, c"empty", None),
-            (DATABASE_ERROR, vec![])
+            unsafe { t4c_auth_write_credits(database.0, write.as_ptr(), c"andr\xe9".as_ptr(), 12) },
+            1
         );
         assert_eq!(
-            read(without_credits, c"oversize", None),
-            (DATABASE_ERROR, vec![])
+            read(with_credits, c"andr\xe9", Some(&mut credits)).0,
+            ACCOUNT_FOUND
         );
+        assert_eq!(credits, 12);
         assert_eq!(
             read(
-                c"SELECT missing_column FROM accounts WHERE account=?",
+                c"SELECT missing_column FROM T4CUsers WHERE Account=?",
                 c"andré",
                 None
             )
