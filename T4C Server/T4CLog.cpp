@@ -151,8 +151,8 @@ void CT4CLog::InitLogs( void )
 		if( regKey.GetProfileInt( "LOGSQL_DEBUG_LVL4",		 0 ) != 0 ) { wSQLLogLevel |= LOG_DEBUG_LVL4 | LOG_DEBUG_LVL2; }
 		if( regKey.GetProfileInt( "LOGSQL_DEBUG_HIGH",		 0 ) != 0 ) { wSQLLogLevel |= LOG_DEBUG_HIGH | LOG_DEBUG_LVL2; }
 
-		ODBCLogs.Connect ( USERS_DSN, USERS_USER, USERS_PWD );
-		ODBCLogs.ConnectOption( SQL_AUTOCOMMIT, SQL_AUTOCOMMIT_OFF );
+		ODBCLogs.Connect();
+		ODBCLogs.SetManualCommit();
 	}
 
     boIsInit = TRUE;
@@ -349,7 +349,7 @@ void CT4CLog::SaveToLog
 	TemplateList< SQL_REQUEST > *lptlSQLRequests = new TemplateList< SQL_REQUEST >;
 	LPSQL_REQUEST lpSql = new SQL_REQUEST;
 
-	lpSql->csQuery.Format( "INSERT INTO %s (%s.Level,%s.TimeStamp,%s.LogInfo) VALUES ('%s','%s','%s')", csTableName, csTableName, csTableName, csTableName, "", csTimeStamp, tmp );
+	lpSql->csQuery.Format( "INSERT INTO %s (`Level`,`TimeStamp`,LogInfo) VALUES ('%s','%s','%s')", csTableName, "", csTimeStamp, tmp );
 
 	lptlSQLRequests->AddToTail( lpSql );\
 	ODBCLogs.SendBatchRequest( lptlSQLRequests, CheckForODBCErrorsCallBack, &lpSql->csQuery, "ODBCLogs" );
@@ -372,7 +372,10 @@ void CT4CLog::SaveDeathLog(CString &strVictime,CString &strAssassin, int dwType)
 	TemplateList< SQL_REQUEST > *lptlSQLRequests = new TemplateList< SQL_REQUEST >;
 	LPSQL_REQUEST lpSql = new SQL_REQUEST;
 
-	lpSql->csQuery.Format( "INSERT INTO LogDeath2 (LogDeath2.TimeStamp,LogDeath2.Victime,LogDeath2.Assassin,LogDeath2.Type) VALUES ('%s','%s','%s','%d')", csTimeStamp, strVictime,strAssassin,dwType );
+	CString victime(strVictime), assassin(strAssassin);
+	victime.Replace("'", "''");
+	assassin.Replace("'", "''");
+	lpSql->csQuery.Format( "INSERT INTO LogDeath2 (`TimeStamp`,Victime,Assassin,`Type`) VALUES ('%s','%s','%s','%d')", csTimeStamp, (LPCTSTR)victime, (LPCTSTR)assassin, dwType );
 
 	lptlSQLRequests->AddToTail( lpSql );\
 	ODBCLogs.SendBatchRequest( lptlSQLRequests, CheckForODBCErrorsCallBack, &lpSql->csQuery, "ODBCLogs" );

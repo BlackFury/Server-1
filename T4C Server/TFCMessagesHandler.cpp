@@ -340,6 +340,9 @@ void TFCMessagesHandler::Create( void )
 	RegisterFunction( RQFUNC_GetPvpRanking, RQ_GetPvpRanking );
     
     const char* url = std::getenv("T4C_AUTH_MYSQL_URL");
+    if (!url) {
+        url = std::getenv("T4C_DATABASE_URL");
+    }
     useDirectAuth = url != nullptr;
     if (useDirectAuth || theApp.sAuth.bAuthentificationMethod == ODBC_AUTH) {
         if (useDirectAuth) {
@@ -355,7 +358,7 @@ void TFCMessagesHandler::Create( void )
                 LOG_
             }
         } else {
-            ODBCAuth.Connect(theApp.sAuth.csODBC_DSN, theApp.sAuth.csODBC_DBUser, theApp.sAuth.csODBC_DBPwd);
+            ODBCAuth.Connect();
             ODBCAuth.CloseCursor();
         }
     }

@@ -11,6 +11,8 @@ fn abort_on_panic(_: &core::panic::PanicInfo<'_>) -> ! {
 
 #[cfg(feature = "direct-auth")]
 mod auth;
+#[cfg(feature = "direct-auth")]
+mod database;
 
 pub const COLLISION_RAY: u32 = 0;
 pub const ATTACK_RAY: u32 = 1;
