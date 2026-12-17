@@ -94,7 +94,7 @@
     </ResourceCompile>
     <Link>
       <AdditionalOptions>/FIXED:NO /SECTION:SHARED_INSTANCE,RWS %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>$(SolutionDir)ServerRelease\Crypto.lib;imagehlp.lib;odbc32.lib;delayimp.lib;ws2_32.lib;bcrypt.lib;userenv.lib;ntdll.lib;dbghelp.lib;$(ProjectDir)..\rust\collision\target\i686-pc-windows-msvc\release\t4c_collision.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)ServerRelease\Crypto.lib;imagehlp.lib;delayimp.lib;ws2_32.lib;bcrypt.lib;userenv.lib;ntdll.lib;dbghelp.lib;$(ProjectDir)..\rust\collision\target\i686-pc-windows-msvc\release\t4c_collision.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <OutputFile>$(SolutionDir)ServerRelease\T4C Server.exe</OutputFile>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <IgnoreSpecificDefaultLibraries>libcp.lib;LIBC.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
@@ -144,7 +144,7 @@ copy /Y "$(SolutionDir)Server$(Configuration)\$(TargetFileName)" "$(SolutionDir)
     </ResourceCompile>
     <Link>
       <AdditionalOptions>/SECTION:SHARED_INSTANCE,RWS %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>$(SolutionDir)ServerDebug\Crypto.lib;imagehlp.lib;odbc32.lib;delayimp.lib;ws2_32.lib;bcrypt.lib;userenv.lib;ntdll.lib;dbghelp.lib;$(ProjectDir)..\rust\collision\target\i686-pc-windows-msvc\release\t4c_collision.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)ServerDebug\Crypto.lib;imagehlp.lib;delayimp.lib;ws2_32.lib;bcrypt.lib;userenv.lib;ntdll.lib;dbghelp.lib;$(ProjectDir)..\rust\collision\target\i686-pc-windows-msvc\release\t4c_collision.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <OutputFile>$(SolutionDir)ServerDebug\T4C Server.exe</OutputFile>
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <EnableUAC>false</EnableUAC>

@@ -28,7 +28,7 @@ jobs:
             -lpthread -ldl -lm -o /tmp/t4c-parity
           /tmp/t4c-parity
           python3 rust/collision/tests/verifier-raccord.py . rust/collision/target/release/libt4c_collision.a
-  direct-auth:
+  database:
     runs-on: ubuntu-latest
     services:
       mariadb:
@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --locked --features direct-auth --manifest-path rust/collision/Cargo.toml
-      - name: Test account reads against MariaDB
+      - name: Test accounts and game persistence against MariaDB
         env:
           T4C_TEST_MYSQL_URL: mysql://t4c_test:ci-test-password@127.0.0.1:${{ job.services.mariadb.ports[3306] }}/t4c_auth_test
         run: cargo test --locked --features direct-auth --manifest-path rust/collision/Cargo.toml -- --ignored
@@ -64,7 +64,12 @@ jobs:
           $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/Current/Bin/MSBuild.exe' | Select-Object -First 1
           if (-not $msbuild) { throw 'MSBuild not found' }
           & $msbuild 'T4C Server.sln' /m /t:Build /p:Configuration=Release /p:Platform=Win32
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dumpbin = & $vswhere -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x86/dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin not found' }
+          $imports = & $dumpbin /nologo /dependents 'ServerRelease/T4C Server.exe'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($imports -match 'odbc32\.dll') { throw 'The server still imports ODBC' }
       - name: Collect and verify Win32 binaries
         shell: pwsh
         run: |

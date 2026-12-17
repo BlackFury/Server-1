@@ -160,7 +160,7 @@ void Players::InitializeODBC( void )
 // 
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-	ODBCUsers.Connect( USERS_DSN, USERS_USER, USERS_PWD );
+	ODBCUsers.Connect();
 
     TFormat format;
 
@@ -195,6 +195,8 @@ void Players::DestroyODBC( void )
 //////////////////////////////////////////////////////////////////////////////////////////
 {
     TFormat format;
+
+    ODBCUsers.WaitForODBCShutdown();
 
     // Flush all online user records.
     ODBCUsers.SendRequest( 
@@ -847,11 +849,14 @@ void Players::RemovePlayer(CString name){
 
 void Players::AddToHistory(unsigned long historyDate, CString historyText){
 
-	CString csQuery;
+    CString account = GetFullAccountName();
+    account.Replace("'", "''");
+    historyText.Replace("'", "''");
+    CString csQuery;
 	csQuery.Format( "INSERT INTO AccHistory(AccountName, HistoryDate, HistoryText) VALUES ('%s', %d,'%s')", 
-                GetFullAccountName(),
+                (LPCTSTR)account,
                 historyDate,
-                historyText);
+                (LPCTSTR)historyText);
     ODBCUsers.SendRequest( csQuery, false );
 
 }

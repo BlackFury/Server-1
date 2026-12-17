@@ -1,11 +1,9 @@
 use std::ffi::{c_char, CStr};
-use std::path::PathBuf;
 use std::slice;
-use std::time::Duration;
 
 use encoding_rs::WINDOWS_1252;
 use mysql::prelude::Queryable;
-use mysql::{Opts, OptsBuilder, Pool, PoolConstraints, PoolOpts, SslOpts};
+use mysql::{Pool, PoolConstraints, PoolOpts};
 
 const DATABASE_ERROR: i32 = -1;
 const ACCOUNT_MISSING: i32 = 0;
@@ -14,26 +12,14 @@ const ACCOUNT_FOUND: i32 = 1;
 pub struct AuthDatabase(Pool);
 
 fn open(url: &str) -> Option<AuthDatabase> {
-    let opts = Opts::from_url(url).ok()?;
-    opts.get_db_name().filter(|name| !name.is_empty())?;
-    let host = opts.get_ip_or_hostname();
-    let local = matches!(host.as_ref(), "localhost" | "127.0.0.1" | "::1" | "[::1]");
-    let ca = std::env::var_os("T4C_AUTH_MYSQL_CA").map(PathBuf::from);
-    let tls = if local && ca.is_none() {
-        None
-    } else {
-        Some(SslOpts::default().with_root_cert_path(ca))
-    };
-    let timeout = Some(Duration::from_secs(5));
     let constraints = PoolConstraints::new(0, 4)?;
-    let opts = OptsBuilder::from_opts(opts)
-        .prefer_socket(false)
-        .tcp_connect_timeout(timeout)
-        .read_timeout(timeout)
-        .write_timeout(timeout)
-        .pool_opts(PoolOpts::default().with_constraints(constraints))
-        .ssl_opts(tls);
-
+    let ca_variable = if std::env::var_os("T4C_AUTH_MYSQL_URL").is_some() {
+        "T4C_AUTH_MYSQL_CA"
+    } else {
+        "T4C_DATABASE_CA"
+    };
+    let opts = super::database::connection_options(url, ca_variable)?
+        .pool_opts(PoolOpts::default().with_constraints(constraints));
     Pool::new(opts).ok().map(AuthDatabase)
 }
 

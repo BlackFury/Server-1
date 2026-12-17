@@ -394,80 +394,10 @@ void Character::InitializeODBC( void )
 // 
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-	ODBCCharWrite.Connect( USERS_DSN, USERS_USER, USERS_PWD );
-	ODBCCharRead.Connect( USERS_DSN, USERS_USER, USERS_PWD );
-	ODBCCharAsyncSave.Connect( USERS_DSN, USERS_USER, USERS_PWD );
-		
-	// BEGIN : Mestoph -> What disable transaction méthode ? i have remove the comment
-	ODBCCharRead.Lock();
-
-	// Sets write connections' autocommit off
-	ODBCCharWrite.ConnectOption( SQL_AUTOCOMMIT, SQL_AUTOCOMMIT_OFF );	
-	ODBCCharAsyncSave.ConnectOption( SQL_AUTOCOMMIT, SQL_AUTOCOMMIT_OFF );	
-	// END : Mestoph -> What disable transaction méthode ? i have remove the comment
-/*	// Fetches all IDs in the characters table.
-	ODBCCharRead.SendRequest( "SELECT UserID, AccountName, CurrentLevel FROM PlayingCharacters" );
-
-	DWORD dwID = 0;
-    DWORD totalRecordCount = 0;
-    char  accountName[20];
-
-    
-//    GlobalStatistics::LevelStat lvl;
-
-    map< string, DWORD > accountMap;
-
-	// Fetch each rows.
-	while( ODBCCharRead.Fetch() ){		
-        DWORD level;
-
-		ODBCCharRead.GetDWORD(  1, &dwID );
-        ODBCCharRead.GetString( 2, accountName, 20 );
-        ODBCCharRead.GetDWORD(  3, &level );*/
-/*
-        if( level <= 2 ){
-            lvl.underLvl2++;
-        }else if( level <= 5 ){
-            lvl.underLvl5++;
-        }else if( level <= 10 ){
-            lvl.underLvl10++;
-        }else if( level <= 25 ){
-            lvl.underLvl25++;
-        }else if( level <= 50 ){
-            lvl.underLvl50++;
-        }else if( level <= 75 ){
-            lvl.underLvl75++;
-        }else if( level <= 100 ){
-            lvl.underLvl100++;
-        }else if( level <= 125 ){
-            lvl.underLvl125++;
-        }else if( level <= 150 ){
-            lvl.underLvl150++;
-        }else{
-            lvl.overLvl150++;
-        }
-*/
-    /*    totalRecordCount++;
-        accountMap[ accountName ]++;
-	}*/
-
-    /*DWORD avrgPlayersPerAccount = 0;
-    if( accountMap.size() != 0 ){
-        avrgPlayersPerAccount = totalRecordCount / accountMap.size();
-    }*/
-
-/*    GlobalStatistics::GetInstance()->SendRecordCount( 
-        totalRecordCount, 
-        accountMap.size(), 
-        avrgPlayersPerAccount,
-        lvl        
-    );*/
-
-	// Stop transaction.
-	// BEGIN : Mestoph -> Not comment this rows !
-	ODBCCharRead.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
-	ODBCCharRead.Unlock();
-	// END : Mestoph -> Not comment this rows !
+    ODBCCharWrite.Connect();
+    ODBCCharRead.Connect();
+    ODBCCharAsyncSave.Connect();
+    ODBCCharWrite.SetManualCommit();
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -497,7 +427,7 @@ void AssignValidID
 	ODBCCharRead.SendRequest( "SELECT UserID FROM PlayingCharacters ORDER BY UserID" );
 	//BLBL à tester !
 	/*CString csQuery;
-	csQuery.Format( "SELECT UserID FROM PlayingCharacters WHERE PlayerName='%s' AND UserAccount='%s'", (LPCTSTR)target->GetName(), (LPCTSTR)target->GetTrueName() );
+	csQuery.Format( "SELECT UserID FROM PlayingCharacters WHERE PlayerName='%s' AND AccountName='%s'", (LPCTSTR)target->GetName(), (LPCTSTR)target->GetTrueName() );
 	ODBCCharRead.SendRequest( (LPCTSTR)csQuery );*/
 
 	DWORD Id = 0;
@@ -2655,10 +2585,8 @@ BOOL Character::CreateCharacter(CString csName, LPBYTE lpbAnswers ){
 		//_LOG_DEBUG LOG_ALWAYS, "CREATE REQUEST", csQuery LOG_
 		
         // If INSERT query was successful
-		if(	ODBCCharWrite.SendRequest( (LPCTSTR)csQuery ) )
+		if( ODBCCharWrite.SendRequest( (LPCTSTR)csQuery ) && ODBCCharWrite.Commit() )
 		{
-    		// Commit data.
-	    	ODBCCharWrite.Commit();
 
 		    ODBCCharWrite.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
 		    ODBCCharWrite.Unlock();
@@ -2674,6 +2602,7 @@ BOOL Character::CreateCharacter(CString csName, LPBYTE lpbAnswers ){
 		}
 	}
 
+	ODBCCharWrite.Rollback();
 	ODBCCharWrite.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
 	ODBCCharWrite.Unlock();
 
@@ -2785,7 +2714,7 @@ char Character::DeleteCharacter(CString ch_name, CString ch_account, BOOL Report
 				}
 			}
 
-			if( !boDeleteError ){
+			if( !boDeleteError && ODBCCharWrite.Commit() ){
 				Players *pl = (Players *)ThisPlayer;
 				
 				if( pl )
@@ -2831,7 +2760,6 @@ char Character::DeleteCharacter(CString ch_name, CString ch_account, BOOL Report
 		            SendPlayerMessage( sending );
                 }
 
-				ODBCCharWrite.Commit();
 				ODBCCharWrite.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
 				ODBCCharWrite.Unlock();
 				return 0;
