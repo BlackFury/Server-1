@@ -23,6 +23,8 @@ private:
     std::string csExplanation;
 };
 
+struct WdaStream;
+
 class WDAFile  
 {
 public:
@@ -61,10 +63,7 @@ public:
     void Read ( double &dblDouble );
 
 private:
-    inline BYTE Encrypt( const BYTE bByte, DWORD dwSeed );
-    inline BYTE Decrypt( const BYTE bByte, DWORD dwSeed );
-
-    FILE *fFile;
+    WdaStream *fFile;
 
 };
 

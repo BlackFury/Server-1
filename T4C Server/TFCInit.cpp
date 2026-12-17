@@ -13,7 +13,6 @@
 // Recordsets
 #include "SpellEFfectManager.h"
 #include "SpellMessageHandler.h"
-#include "InitDBSpellRequirements.h"
 #include "SimpleMonster.h"
 #include "RegKeyHandler.h"
 

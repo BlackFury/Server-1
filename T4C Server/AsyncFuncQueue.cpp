@@ -54,7 +54,7 @@ void AsyncFuncQueue::Call
 	lpFuncData->lpFunc = lpFunc;
 	lpFuncData->lpData = lpData;
 
-	PostQueuedCompletionStatus( hIoCompletion, 0, (DWORD)lpFuncData, NULL );
+	PostQueuedCompletionStatus( hIoCompletion, 0, reinterpret_cast<ULONG_PTR>(lpFuncData), NULL );
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -87,7 +87,7 @@ void AsyncFuncQueue::AsyncFuncQueueFunc()
     LOG_
 
 	DWORD dwStopMessage = 0;
-	DWORD dwlpFuncData;
+	ULONG_PTR dwlpFuncData;
 	ASYNC_FUNC_DATA *lpFuncData;
 	LPOVERLAPPED s_oDummy;
 
