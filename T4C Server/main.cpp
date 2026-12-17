@@ -353,8 +353,8 @@ LONG __stdcall DefaultExcpFilter
 		threadName += " [ Unnamed thread :( ]";
 	}
 
-    _EXITLOG "\r\n+++[EXCEPTION at 0x%x in thread %s] %u/%u/%u %02u:%02u:%02u +++",
-        lp->ContextRecord->Eip,
+    _EXITLOG "\r\n+++[EXCEPTION at %p in thread %s] %u/%u/%u %02u:%02u:%02u +++",
+        lp->ExceptionRecord->ExceptionAddress,
         threadName.c_str(),
         sysTime.wMonth,
         sysTime.wDay,

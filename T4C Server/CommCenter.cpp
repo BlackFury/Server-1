@@ -843,7 +843,7 @@ void CCommCenter::UDPSendDataThread(LPVOID lpData)
    {
       
       DWORD dwFoo               = 0;
-      DWORD dwPacketAddr        = 0;
+      ULONG_PTR dwPacketAddr        = 0;
       LPOVERLAPPED lpOverlapped = NULL;
       
       #ifndef USE_CLIENT_CONNECTION
@@ -1063,7 +1063,7 @@ void CCommCenter::UDPReceivePacketThread(LPVOID lpData)
    {
       
       DWORD dwFoo = 0;
-      DWORD dwPacketAddr = 0;
+      ULONG_PTR dwPacketAddr = 0;
       LPOVERLAPPED lpOverlapped = NULL;
       
       #ifndef USE_CLIENT_CONNECTION
@@ -1131,7 +1131,7 @@ void CCommCenter::UDPAnalyseThread(LPVOID lpData)
    {
       
       DWORD dwFoo = 0;
-      DWORD dwPacketAddr = 0;
+      ULONG_PTR dwPacketAddr = 0;
       LPOVERLAPPED lpOverlapped = NULL;
       
       #ifndef USE_CLIENT_CONNECTION
@@ -1320,7 +1320,7 @@ void CCommCenter::UDPSendPacketThread(LPVOID lpData)
    {
       
       DWORD dwFoo = 0;
-      DWORD dwPacketAddr = 0;
+      ULONG_PTR dwPacketAddr = 0;
       LPOVERLAPPED lpOverlapped = NULL;
       
       #ifndef USE_CLIENT_CONNECTION
@@ -1637,7 +1637,7 @@ inline void CCommCenter::PostReceivePacket (UDPPacket* pPacket)
    #ifdef USE_CLIENT_CONNECTION
       if(m_bIsWindowNT)
    #endif
-         PostQueuedCompletionStatus( hhUDPReceivePacketIO, 0, reinterpret_cast< DWORD >( pPacket ), NULL );
+         PostQueuedCompletionStatus( hhUDPReceivePacketIO, 0, reinterpret_cast< ULONG_PTR >( pPacket ), NULL );
    #ifdef USE_CLIENT_CONNECTION
       else
          m_qUDPReceivePacketIO.Push(pPacket);
@@ -1650,7 +1650,7 @@ inline void CCommCenter::PostSendPacket (UDPPacket* pPacket)
    #ifdef USE_CLIENT_CONNECTION
       if(m_bIsWindowNT)
    #endif
-         PostQueuedCompletionStatus( hhUDPSendPacketIO, 0, reinterpret_cast< DWORD >( pPacket ), NULL );
+         PostQueuedCompletionStatus( hhUDPSendPacketIO, 0, reinterpret_cast< ULONG_PTR >( pPacket ), NULL );
    #ifdef USE_CLIENT_CONNECTION
       else
          m_qUDPSendPacketIO.Push(pPacket);
@@ -1662,7 +1662,7 @@ inline void CCommCenter::PostPreSendData (UDPPacket* pPacket)
    #ifdef USE_CLIENT_CONNECTION
       if(m_bIsWindowNT)
    #endif
-         PostQueuedCompletionStatus( hhUDPPreSendPacketIO, 0, reinterpret_cast< DWORD >( pPacket ), NULL );
+         PostQueuedCompletionStatus( hhUDPPreSendPacketIO, 0, reinterpret_cast< ULONG_PTR >( pPacket ), NULL );
    #ifdef USE_CLIENT_CONNECTION
       else
          m_qUDPPreSendPacketIO.Push(pPacket);
@@ -1679,7 +1679,7 @@ inline void CCommCenter::PostAnalysePacket (UDPPacket* pPacket)
    #ifdef USE_CLIENT_CONNECTION
       if(m_bIsWindowNT)
    #endif
-         PostQueuedCompletionStatus( hhUDPAnalyseIO, 0, reinterpret_cast< DWORD >( pPacket ), NULL );
+         PostQueuedCompletionStatus( hhUDPAnalyseIO, 0, reinterpret_cast< ULONG_PTR >( pPacket ), NULL );
    #ifdef USE_CLIENT_CONNECTION
       else
          m_qUDPAnalyseIO.Push(pPacket);

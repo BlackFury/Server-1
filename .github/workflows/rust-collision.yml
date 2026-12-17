@@ -54,23 +54,32 @@ jobs:
         run: cargo test --locked --features direct-auth --manifest-path rust/collision/Cargo.toml -- --ignored
   windows-build:
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x64
+            rust-target: x86_64-pc-windows-msvc
+            suffix: win64
+            output: ServerRelease-x64
+            machine: "0x8664"
     steps:
       - uses: actions/checkout@v4
-      - run: rustup target add i686-pc-windows-msvc
+      - run: rustup target add ${{ matrix.rust-target }}
       - name: Build Server-1 with MSVC
         shell: pwsh
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
           $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/Current/Bin/MSBuild.exe' | Select-Object -First 1
           if (-not $msbuild) { throw 'MSBuild not found' }
-          & $msbuild 'T4C Server.sln' /m /t:Build /p:Configuration=Release /p:Platform=Win32
+          & $msbuild 'T4C Server.sln' /m /t:Build /p:Configuration=Release /p:Platform=${{ matrix.platform }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $dumpbin = & $vswhere -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x86/dumpbin.exe' | Select-Object -First 1
+          $dumpbin = & $vswhere -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/*/dumpbin.exe' | Select-Object -First 1
           if (-not $dumpbin) { throw 'dumpbin not found' }
-          $imports = & $dumpbin /nologo /dependents 'ServerRelease/T4C Server.exe'
+          $imports = & $dumpbin /nologo /dependents '${{ matrix.output }}/T4C Server.exe'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($imports -match 'odbc32\.dll') { throw 'The server still imports ODBC' }
-      - name: Collect and verify Win32 binaries
+      - name: Collect and verify Windows binaries
         shell: pwsh
         run: |
           $binaries = @(
@@ -84,16 +93,16 @@ jobs:
             'NPC Stoneheim.dll'
             'NPC WindHowl.dll'
           )
-          $package = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 't4c-server-win32')
+          $package = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 't4c-server-${{ matrix.suffix }}')
           foreach ($binary in $binaries) {
-            $source = Join-Path 'ServerRelease' $binary
+            $source = Join-Path '${{ matrix.output }}' $binary
             $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Join-Path $PWD $source)))
             try {
               if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Invalid DOS header in $source" }
               $reader.BaseStream.Position = 0x3C
               $reader.BaseStream.Position = $reader.ReadUInt32()
-              if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x014C) {
-                throw "Expected an x86 PE binary in $source"
+              if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne ${{ matrix.machine }}) {
+                throw "Unexpected PE architecture in $source"
               }
             } finally {
               $reader.Dispose()
@@ -103,7 +112,7 @@ jobs:
       - name: Upload the Windows server
         uses: actions/upload-artifact@v4
         with:
-          name: t4c-server-win32
-          path: ${{ runner.temp }}/t4c-server-win32/
+          name: t4c-server-${{ matrix.suffix }}
+          path: ${{ runner.temp }}/t4c-server-${{ matrix.suffix }}/
           if-no-files-found: error
           retention-days: 14
