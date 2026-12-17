@@ -23,7 +23,12 @@
 
 
 //#define __ENABLE_LOG
+#if defined(_WIN64)
+#define NO_DAO_SUPPORT
+#define _AFX_NO_DAO_SUPPORT
+#else
 #include <afxdao.h>
+#endif
 
 #include <afxwin.h>         // MFC core and standard components
 #include <afxext.h>         // MFC extensions
@@ -36,6 +41,10 @@
 #include <afxsock.h>		// MFC socket extensions
 
 #include <imagehlp.h>
+#include <stdexcept>
+
+// The legacy trade handlers refer to this exception without std::.
+using std::logic_error;
 
 #ifdef MEM_DEBUG
     #include <smrtheap.hpp>
