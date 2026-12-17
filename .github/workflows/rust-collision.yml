@@ -1,4 +1,4 @@
-name: Server Rust collision
+name: Server Rust checks
 
 on:
   pull_request:
@@ -27,6 +27,30 @@ jobs:
             -lpthread -ldl -lm -o /tmp/t4c-parity
           /tmp/t4c-parity
           python3 rust/collision/tests/verifier-raccord.py . rust/collision/target/release/libt4c_collision.a
+  direct-auth:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+          MARIADB_DATABASE: t4c_auth_test
+          MARIADB_USER: t4c_test
+          MARIADB_PASSWORD: ci-test-password
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked --features direct-auth --manifest-path rust/collision/Cargo.toml
+      - name: Test account reads against MariaDB
+        env:
+          T4C_TEST_MYSQL_URL: mysql://t4c_test:ci-test-password@127.0.0.1:${{ job.services.mariadb.ports[3306] }}/t4c_auth_test
+        run: cargo test --locked --features direct-auth --manifest-path rust/collision/Cargo.toml -- --ignored
   windows-build:
     runs-on: windows-2022
     steps:
