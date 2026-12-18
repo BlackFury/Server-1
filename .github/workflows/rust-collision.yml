@@ -1,0 +1,79 @@
+name: Server Rust collision
+
+on:
+  pull_request:
+    paths:
+      - '**.sln'
+      - '**.vcxproj'
+      - 'T4C Server/**'
+      - 'rust/collision/**'
+      - '.github/workflows/rust-collision.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked --manifest-path rust/collision/Cargo.toml
+      - name: Compare legacy and Rust paths, then test the C++ integration
+        run: |
+          cargo build --locked --release --manifest-path rust/collision/Cargo.toml
+          clang++ -std=c++14 -O2 -ffp-contract=off -I 'T4C Server' \
+            rust/collision/tests/parite-collision.cpp rust/collision/target/release/libt4c_collision.a \
+            -lpthread -ldl -lm -o /tmp/t4c-parity
+          /tmp/t4c-parity
+          python3 rust/collision/tests/verifier-raccord.py . rust/collision/target/release/libt4c_collision.a
+  windows-build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add i686-pc-windows-msvc
+      - name: Build Server-1 with MSVC
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/Current/Bin/MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          & $msbuild 'T4C Server.sln' /m /t:Build /p:Configuration=Release /p:Platform=Win32
+          exit $LASTEXITCODE
+      - name: Collect and verify Win32 binaries
+        shell: pwsh
+        run: |
+          $binaries = @(
+            'T4C Server.exe'
+            'gameops.dll'
+            'NPCs.dll'
+            'NPC AddOn.dll'
+            'NPC Arakas.dll'
+            'NPC RavensDust.dll'
+            'NPC Remort.dll'
+            'NPC Stoneheim.dll'
+            'NPC WindHowl.dll'
+          )
+          $package = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 't4c-server-win32')
+          foreach ($binary in $binaries) {
+            $source = Join-Path 'ServerRelease' $binary
+            $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Join-Path $PWD $source)))
+            try {
+              if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Invalid DOS header in $source" }
+              $reader.BaseStream.Position = 0x3C
+              $reader.BaseStream.Position = $reader.ReadUInt32()
+              if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x014C) {
+                throw "Expected an x86 PE binary in $source"
+              }
+            } finally {
+              $reader.Dispose()
+            }
+            Copy-Item -LiteralPath $source -Destination $package.FullName
+          }
+      - name: Upload the Windows server
+        uses: actions/upload-artifact@v4
+        with:
+          name: t4c-server-win32
+          path: ${{ runner.temp }}/t4c-server-win32/
+          if-no-files-found: error
+          retention-days: 14

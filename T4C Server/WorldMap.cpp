@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "TFC Server.h"
 #include "WorldMap.h"
+#include "RustCollision.h"
 #include "SharedStructures.h"
 #include "random.h"
 #include "Broadcast.h"
@@ -2135,125 +2136,36 @@ BOOL WorldMap::GetCollisionPos
 // Return: BOOL, TRUE a collision was detected.
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    POPUP( wlPos1, __OBJGROUP_POUCH );//used for debug of target/collisions stuff
-    POPUP( wlPos2, __OBJGROUP_POT_GREEN );//check MACRO POPUP near line 2034 of this file.
-
-    BOOL boCollide = FALSE;
-
-    // By default, return the target position (ex: when no collision).
     *lpReturnPos = wlPos2;
-    *lpCollideUnit = NULL;
+    *lpCollideUnit = nullptr;
+    if (!IsValidPosition(wlPos1) || !IsValidPosition(wlPos2) || wlPos1 == wlPos2)
+        return FALSE;
 
-    // If both positions are valid.
-    if( IsValidPosition( wlPos1 ) && IsValidPosition( wlPos2 ) && !(wlPos1 == wlPos2) ){
+    T4CRay ray;
+    if (!t4c_ray_init(&ray, wlPos1.X, wlPos1.Y, wlPos2.X, wlPos2.Y, T4C_COLLISION_RAY))
+        return FALSE;
 
-		int xDiff = abs(wlPos2.X - wlPos1.X);
-		int yDiff = abs(wlPos2.Y - wlPos1.Y);
-		int stepIncrement, startupCoord, steps=1;
-		double rectCoeficient;
+    while (t4c_ray_next(&ray, &wlPos1.X, &wlPos1.Y))
+    {
+        if (!IsCollideArea(QueryAreaType(wlPos1)))
+            continue;
 
-        WorldPos wlCollidePos;				
+        Unit *blockingUnit = nullptr;
+        Lock();
+        if (WorldUnits[wlPos1.X >> DIVIDER][wlPos1.Y >> DIVIDER])
+            blockingUnit = WorldUnits[wlPos1.X >> DIVIDER][wlPos1.Y >> DIVIDER]
+                ->ViewTopUnit(wlPos1.X, wlPos1.Y);
+        Unlock();
 
-		if (xDiff >= yDiff) {
-			stepIncrement = wlPos1.X < wlPos2.X ? 1 : -1;
-			rectCoeficient = wlPos1.Y < wlPos2.Y ? (double)yDiff/xDiff : (double)-yDiff/xDiff;
-			startupCoord = wlPos1.Y;
+        if (blockingUnit && ((!boTargetPC && blockingUnit->GetType() == U_PC) ||
+                            (!boTargetNPC && blockingUnit->GetType() == U_NPC)))
+            continue;
 
-			while (wlPos1.X != wlPos2.X)
-			{								
-				wlPos1.X += stepIncrement;
-				wlPos1.Y = (startupCoord + rectCoeficient*steps++);
-
-				if ( IsCollideArea( QueryAreaType( wlPos1 ) ) ) {
-					
-					boCollide = true;
-                    Unit *lpBlockingUnit = NULL;
-                    
-					Lock();
-                    // then scan the internal capuchon to check if it hit a unit.
-                    if( WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ] ){
-				        lpBlockingUnit = WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ]
-                                         ->ViewTopUnit( wlPos1.X, wlPos1.Y );
-                    }
-                    Unlock();                   
-                    
-					// If the unit is a character and we can't target characters.
-                    if( lpBlockingUnit != NULL && !boTargetPC && lpBlockingUnit->GetType() == U_PC ){
-                        // Don't stop here.
-                        boCollide = false;                        
-                    }else 
-					// If the unit is an npc and we can't target creatures.
-                    if( lpBlockingUnit != NULL && !boTargetNPC && lpBlockingUnit->GetType() == U_NPC ){
-                        // Don't stop here.
-                        boCollide = false;
-                    }else{
-						// set return values
-                        *lpCollideUnit = lpBlockingUnit;
-						wlCollidePos = wlPos1;						;
-
-						POPUP( wlPos1, __OBJGROUP_BEER_MUG_TOO_FULL );
-
-						// set condition to leave the while loop
-						wlPos1.X = wlPos2.X;
-                    }
-
-				}
-				else { POPUP( wlPos1, __OBJGROUP_SCROLL_BLUE ); }
-			}
-		} else {
-			stepIncrement = wlPos1.Y < wlPos2.Y ? 1 : -1;
-			rectCoeficient = wlPos1.X < wlPos2.X ? (double)xDiff/yDiff : (double)-xDiff/yDiff;
-			startupCoord = wlPos1.X;
-
-			while (wlPos1.Y != wlPos2.Y)
-			{
-				wlPos1.Y += stepIncrement;
-				wlPos1.X = (startupCoord + rectCoeficient*steps++);
-
-				if ( IsCollideArea( QueryAreaType( wlPos1 ) ) ) {
-					boCollide = true;
-                    Unit *lpBlockingUnit = NULL;
-                    Lock();
-                    // then scan the internal capuchon to check if it hit a unit.
-                    if( WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ] ){
-				        lpBlockingUnit = WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ]
-                                         ->ViewTopUnit( wlPos1.X, wlPos1.Y );
-                    }
-                    Unlock();                   
-                    // If the unit is a character and we can't target characters.
-                    if( lpBlockingUnit != NULL && !boTargetPC && lpBlockingUnit->GetType() == U_PC ){
-                        // Don't stop here.
-                        boCollide = false;                        
-                    }else 
-                    // If the unit is an npc and we can't target creatures.
-                    if( lpBlockingUnit != NULL && !boTargetNPC && lpBlockingUnit->GetType() == U_NPC ){
-                        // Don't stop here.
-                        boCollide = false;
-                    }else{
-						// set return values
-                        *lpCollideUnit = lpBlockingUnit;
-						wlCollidePos = wlPos1;						
-
-						POPUP( wlPos1, __OBJGROUP_BEER_MUG_TOO_FULL );
-						
-						// set condition to leave the while loop
-						wlPos1.Y = wlPos2.Y;
-                    }
-
-				}
-				else { POPUP( wlPos1, __OBJGROUP_SCROLL_BLUE ); }
-			}
-		}
-
-        // If in the end, we collided.
-        if( boCollide ){
-            // Fill the collide pos.
-            *lpReturnPos = wlCollidePos;
-        }
-
+        *lpCollideUnit = blockingUnit;
+        *lpReturnPos = wlPos1;
+        return TRUE;
     }
-
-    return boCollide;
+    return FALSE;
 }
 
 bool WorldMap::AttackBlockTest
@@ -2268,115 +2180,31 @@ bool WorldMap::AttackBlockTest
 // Return: BOOL, TRUE a collision was detected.
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    bool boCollide = false;
-
-    // By default, return the target position (ex: when no collision).
     *lpReturnPos = wlPos2;
+    if (!IsValidPosition(wlPos1) || !IsValidPosition(wlPos2) || wlPos1 == wlPos2)
+        return false;
 
-    // If both positions are valid.
-    if( IsValidPosition( wlPos1 ) && IsValidPosition( wlPos2 ) && !(wlPos1 == wlPos2) )
-	{
+    T4CRay ray;
+    if (!t4c_ray_init(&ray, wlPos1.X, wlPos1.Y, wlPos2.X, wlPos2.Y, T4C_ATTACK_RAY))
+        return false;
 
-		int xDiff = abs(wlPos2.X - wlPos1.X);
-		int yDiff = abs(wlPos2.Y - wlPos1.Y);
-		int stepIncrement, startupCoord, steps=1;
-		float rectCoeficient;
+    while (t4c_ray_next(&ray, &wlPos1.X, &wlPos1.Y))
+    {
+        if (!IsCollideArea(QueryAreaType(wlPos1)))
+            continue;
 
-        WorldPos wlCollidePos;	
-		boCollide = false;
+        Unit *blockingUnit = nullptr;
+        Lock();
+        if (WorldUnits[wlPos1.X >> DIVIDER][wlPos1.Y >> DIVIDER])
+            blockingUnit = WorldUnits[wlPos1.X >> DIVIDER][wlPos1.Y >> DIVIDER]
+                ->ViewTopUnit(wlPos1.X, wlPos1.Y);
+        Unlock();
 
-		if (xDiff >= yDiff) 
-		{
-			stepIncrement = wlPos1.X < wlPos2.X ? 1 : -1;
-			rectCoeficient = wlPos1.Y < wlPos2.Y ? (float)yDiff/(float)xDiff : (float)-yDiff/(float)xDiff;
-			startupCoord = wlPos1.Y;
-
-			while (wlPos1.X != wlPos2.X)
-			{								
-				wlPos1.X += stepIncrement;
-				wlPos1.Y = (startupCoord + rectCoeficient*steps++);
-
-				if ( IsCollideArea( QueryAreaType( wlPos1 ) ) ) 
-				{
-                    Unit *lpBlockingUnit = NULL;
-                    
-					Lock();
-                    // then scan the internal capuchon to check if it hit a unit.
-                    if( WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ] )
-					{
-				        lpBlockingUnit = WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ]
-                                         ->ViewTopUnit( wlPos1.X, wlPos1.Y );
-                    }
-                    Unlock();                   
-                    
-					// If the unit is an object we.collide (we got a door)
-                    if( lpBlockingUnit != NULL)
-					{
-						if(lpBlockingUnit->GetType() == U_OBJECT )
-						{
-							// Don't stop here.
-							boCollide = true;
-							wlCollidePos = wlPos1;
-							break;
-						}
-					} else //something is colliding on the map,
-					{
-						boCollide = true;
-						wlCollidePos = wlPos1;
-						break;
-					}
-
-				}				
-			}
-		} else 
-		{
-			stepIncrement = wlPos1.Y < wlPos2.Y ? 1 : -1;
-			rectCoeficient = wlPos1.X < wlPos2.X ? (float)xDiff/(float)yDiff : (float)-xDiff/(float)yDiff;
-			startupCoord = wlPos1.X;
-
-			while (wlPos1.Y != wlPos2.Y)
-			{
-				wlPos1.Y += stepIncrement;
-				wlPos1.X = (startupCoord + rectCoeficient*steps++);
-
-				if ( IsCollideArea( QueryAreaType( wlPos1 ) ) ) 
-				{
-                    Unit *lpBlockingUnit = NULL;
-                    Lock();
-                    // then scan the internal capuchon to check if it hit a unit.
-                    if( WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ] ){
-				        lpBlockingUnit = WorldUnits[ wlPos1.X >> DIVIDER ][ wlPos1.Y >> DIVIDER ]
-                                         ->ViewTopUnit( wlPos1.X, wlPos1.Y );
-                    }
-                    Unlock();                   
-                   	// If the unit is an object we.collide (we got a door)
-                    if( lpBlockingUnit != NULL)
-					{
-						if(lpBlockingUnit->GetType() == U_OBJECT )
-						{
-							// Don't stop here.
-							boCollide = true;
-							wlCollidePos = wlPos1;
-							break;
-						}
-					} else //something is colliding on the map,
-					{
-						boCollide = true;
-						wlCollidePos = wlPos1;
-						break;
-					}
-				}
-			}
-		}
-
-        // If in the end, we collided.
-        if( boCollide )
-		{
-            // Fill the collide pos.
-            *lpReturnPos = wlCollidePos;
+        if (!blockingUnit || blockingUnit->GetType() == U_OBJECT)
+        {
+            *lpReturnPos = wlPos1;
+            return true;
         }
-
     }
-
-    return boCollide;
+    return false;
 }
