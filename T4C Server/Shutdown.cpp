@@ -6,7 +6,6 @@
 #include "T4CLog.h"
 #include "TimerListing.h"
 #include "TFC_MAIN.h"
-#include "RegKeyHandler.h"
 #include "Lock.h"
 #include "PlayerManager.h"
 #include "DeadlockDetector.h"
@@ -187,15 +186,6 @@ void CShutdown::ShutdownTimer
             SUSPEND_DEADLOCK_DETECTION( INFINITE );
             
             //CPacketManager::PrintPacketReport();
-
-            // If the watchdog should be aware that this is a planned shutdown (let it wait ~5 minutes).
-            /*if( sShutdown.boNotifyWatchdog ){
-                // Write to registry that server is shutting down, forbid T4C Watch from restarting server before 5mins.
-                RegKeyHandler regKey;
-                regKey.Open( HKEY_LOCAL_MACHINE, "SOFTWARE\\Vircom\\The 4th Coming Server" );
-                regKey.WriteProfileInt( "SHUTDOWN", 1 );
-                regKey.Close();
-            } */           
 
             // Stop receiving packets.
             CPacketManager::Destroy();

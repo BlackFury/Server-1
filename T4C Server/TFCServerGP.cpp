@@ -7,7 +7,6 @@
 #include <process.h>
 //#include <smrtheap.hpp>
 #include "TFCServerGP.h"
-#include "RegKeyHandler.h"
 #include "ODBCTrace.h"
 #include "ThreadMonitor.h"
 
@@ -713,16 +712,7 @@ void AsyncReportGP
     }catch(...){        
     }    
 
-    _EXITLOG "\r\nWriting crash info in registry." EXITLOG_
-
-    try{        
-        RegKeyHandler regKey;
-
-        regKey.Open( HKEY_LOCAL_MACHINE, "Software\\Vircom\\The 4th Coming Server\\GeneralConfig" );
-        regKey.WriteProfileInt( "T4C_CRASH", 1 );
-
-        regKey.Close();
-
+    try{
         _EXITLOG "\r\nExiting from AsyncReportGP." EXITLOG_
 
         exit( SERVERGP_EXIT );
