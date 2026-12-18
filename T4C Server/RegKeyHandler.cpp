@@ -1,6 +1,13 @@
 #include "stdafx.h"
 #include "RegKeyHandler.h"
+
+// The legacy project targets Vista in its headers. WinSQLite uses the Windows 10 ABI.
+#pragma push_macro("NTDDI_VERSION")
+#undef NTDDI_VERSION
+#define NTDDI_VERSION NTDDI_WIN10_RS2
 #include <winsqlite/winsqlite3.h>
+#pragma pop_macro("NTDDI_VERSION")
+
 #include <cstring>
 #include <stdexcept>
 #include <vector>
