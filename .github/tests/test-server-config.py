@@ -30,7 +30,7 @@ def temporary_registry_configuration():
         pass
     try:
         try:
-            with winreg.CreateKeyEx(ROOT, GENERAL_KEY, 0, winreg.KEY_SET_VALUE | VIEW) as key:
+            with winreg.CreateKeyEx(ROOT, GENERAL_KEY, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE | VIEW) as key:
                 yield key
         finally:
             try:
