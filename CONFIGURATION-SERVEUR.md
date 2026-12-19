@@ -42,3 +42,18 @@ VALUES ('Server\GeneralConfig', 'SuperUser', 'testeur');
 ```
 
 Le fichier hérite des droits d'accès du dossier de l'exécutable. Réserve l'écriture à ton compte d'administration et au compte qui lance le serveur. Conserve les sauvegardes de configuration dans un emplacement protégé, car les réglages importés peuvent inclure la clé GM ou des identifiants de services.
+
+## Vérifier le stockage SQLite sous Linux
+
+Le stockage partagé est dans `ServerConfiguration.cpp`. Le serveur Windows l’utilise à travers son adaptateur historique, qui effectue aussi l’import du registre. Le module partagé utilise WinSQLite sous Windows et SQLite sous Linux, avec le même schéma.
+
+Avec un compilateur C++14 et les en-têtes de développement SQLite, lance le test depuis la racine du dépôt. Le test écrit sa propre base dans un répertoire temporaire.
+
+```sh
+temp_dir=$(mktemp -d)
+c++ -std=c++14 -I 'T4C Server' 'T4C Server/ServerConfiguration.cpp' \
+    config/tests/server-configuration.cpp -lsqlite3 -o "$temp_dir/test-config"
+"$temp_dir/test-config" "$temp_dir/server-config.sqlite3"
+```
+
+Cette vérification couvre le stockage SQLite. Le binaire serveur complet reste à porter.
