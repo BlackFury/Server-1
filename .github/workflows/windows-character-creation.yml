@@ -43,6 +43,11 @@ jobs:
           $imports = & $dumpbin /nologo /dependents '${{ matrix.output }}/T4C Server.exe'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($imports -match 'odbc32\.dll') { throw 'The server still imports ODBC' }
+      - name: Test SQLite configuration and registry migration
+        shell: pwsh
+        run: |
+          py -3 .github/tests/test-server-config.py '${{ matrix.output }}/T4C Server.exe'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Collect and verify Windows binaries
         shell: pwsh
         run: |
