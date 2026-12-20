@@ -2256,7 +2256,8 @@ BOOL Character::CreateCharacter(CString csName, LPBYTE lpbAnswers ){
 	ODBCCharWrite.SendRequest( (LPCTSTR)csQuery );
 	
 	// If player doesn't already exist
-	if( !ODBCCharWrite.Fetch() ){
+    if( !ODBCCharWrite.Fetch() ){
+        _LOG_DEBUG LOG_ALWAYS, "Character creation: starting initial character setup." LOG_
 		// Cancel last fetch operation
 		ODBCCharWrite.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
 
@@ -2585,7 +2586,8 @@ BOOL Character::CreateCharacter(CString csName, LPBYTE lpbAnswers ){
 		//_LOG_DEBUG LOG_ALWAYS, "CREATE REQUEST", csQuery LOG_
 		
         // If INSERT query was successful
-		if( ODBCCharWrite.SendRequest( (LPCTSTR)csQuery ) && ODBCCharWrite.Commit() )
+        _LOG_DEBUG LOG_ALWAYS, "Character creation: writing character to MariaDB." LOG_
+        if( ODBCCharWrite.SendRequest( (LPCTSTR)csQuery ) && ODBCCharWrite.Commit() )
 		{
 
 		    ODBCCharWrite.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
@@ -2598,11 +2600,13 @@ BOOL Character::CreateCharacter(CString csName, LPBYTE lpbAnswers ){
 									//APRES avoir inséré le personnage, sinon on peut pas connaitre 
 									//l'ID affecté par la BDD
 
+            _LOG_DEBUG LOG_ALWAYS, "Character creation: MariaDB commit succeeded." LOG_
             return TRUE;
 		}
 	}
 
-	ODBCCharWrite.Rollback();
+    _LOG_DEBUG LOG_ALWAYS, "Character creation: existing character or MariaDB write failure." LOG_
+    ODBCCharWrite.Rollback();
 	ODBCCharWrite.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
 	ODBCCharWrite.Unlock();
 

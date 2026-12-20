@@ -34,7 +34,6 @@ static cODBCMage ODBCUsers;
 #define DB_UserLevel				3
 
 
-//#define VOP_KEY  "VSEC941145"
 
 namespace{
     class CAutoLoad{
@@ -53,9 +52,6 @@ DWORD Players::dwAutoSaveFrequency = 240; //BLBLBL mis à 240 au lieu de 120, pou
 Players::Players()
 {	
 //	InitializeCriticalSection( &csPacketLock );
-//	InitializeCriticalSection( &csUsageLock );
-	
-    loadingCount = 0;
 	//	IP_addr = "";
 //	port_addr = 0;
 
@@ -895,75 +891,34 @@ TemplateList <CStringAndRace> *Players::GetPCs(){
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-void Players::UseDeathLock( void )
-//////////////////////////////////////////////////////////////////////////////////////////
-// Locks player usage. Should never be called except by Death.
-// 
-//////////////////////////////////////////////////////////////////////////////////////////
+void Players::UseDeathLock()
 {
-    _LOG_DEBUG
-        LOG_DEBUG_HIGH,
-        "Trying usagelock(%s).",
-        (LPCTSTR)GetAccount()
-    LOG_	
-    
-    loadingCount++;
-    csUsageLock.Lock();
-    
-    _LOG_DEBUG
-        LOG_DEBUG_HIGH,
-        "Got usagelock(%s). loadingCount=%u.",
-        (LPCTSTR)GetAccount(),
-        loadingCount
-    LOG_	
+    std::unique_lock<std::mutex> guard(usageMutex);
+    usageReleased.wait(guard, [this] { return !usageInProgress; });
+    usageInProgress = true;
 }
 
-//////////////////////////////////////////////////////////////////////////////////////////
-void Players::UseUnlock( const char *lpszFileName, int nLineNumber )
-//////////////////////////////////////////////////////////////////////////////////////////
-// Unlocks player usage.
-// 
-//////////////////////////////////////////////////////////////////////////////////////////
+void Players::UseUnlock(const char*, int)
 {
-    loadingCount--;
-    _LOG_DEBUG
-        LOG_DEBUG_HIGH,
-        "UsageUnlock(%s) at %s(%u). loadingCount=%u",
-        (LPCTSTR)GetAccount(),
-        lpszFileName,
-        nLineNumber,
-        loadingCount
-    LOG_
-	
-    csUsageLock.Unlock();
+    std::lock_guard<std::mutex> guard(usageMutex);
+    usageInProgress = false;
+    usageReleased.notify_one();
 }
 
-//////////////////////////////////////////////////////////////////////////////////////////
-BOOL Players::UsePicklock( const char *lpszFileName, int nLineNumber )
-//////////////////////////////////////////////////////////////////////////////////////////
-// Picklocks player usage.
-// 
-//////////////////////////////////////////////////////////////////////////////////////////
-{   
-    if( csUsageLock.PickLock() ){
-        loadingCount++;
-        _LOG_DEBUG
-            LOG_DEBUG_HIGH,
-            "UsagePicklock(%s) at %s(%u). loadingCount=%u",
-            (LPCTSTR)GetAccount(),
-            lpszFileName,
-            nLineNumber,
-            loadingCount
-        LOG_
-        
-
-        return TRUE;
+BOOL Players::UsePicklock(const char*, int)
+{
+    std::lock_guard<std::mutex> guard(usageMutex);
+    if (usageInProgress) {
+        return FALSE;
     }
-    return FALSE;
+    usageInProgress = true;
+    return TRUE;
 }
 
-bool Players::IsLoading(){
-    return( loadingCount > 0 );
+bool Players::IsLoading()
+{
+    std::lock_guard<std::mutex> guard(usageMutex);
+    return usageInProgress;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////

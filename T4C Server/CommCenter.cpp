@@ -463,6 +463,7 @@ void CCommCenter::SendPacket(sockaddr_in sockAddr,LPBYTE lpBuffer,int nBufferSiz
        else
           pPacket->packetHeader->Reserved = 0;*/
 
+       pPacket->packetHeader->Reserved = 0;
        pPacket->packetHeader->packetID  = lpConnection->GetUnfragmentedPacketID();
 	   pPacket->ID						= pPacket->packetHeader->packetID;//BLBLBL 07/12/2010
        

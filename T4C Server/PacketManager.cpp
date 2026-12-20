@@ -442,6 +442,10 @@ void CPacketManager::PacketInterpret
 
     TRACE( "\r\nReceiving RQ=%u.", rqPacketID );
 
+    if (rqPacketID == RQ_CreatePlayer) {
+        _LOG_DEBUG LOG_ALWAYS, "Character creation: received request 25." LOG_
+    }
+
     // Determines which packets need which resources.
     switch( rqPacketID ){
 
@@ -568,7 +572,9 @@ void CPacketManager::PacketInterpret
             TRACE( "\r\nFreeing player resource" );
             // Frees the player resource after it has been analyzed.
             CPlayerManager::FreePlayerResource( lpPlayer );
-        }        
+        } else if (rqPacketID == RQ_CreatePlayer) {
+            _LOG_DEBUG LOG_ALWAYS, "Character creation: no registered player for this UDP peer." LOG_
+        }
         break;
     case RQ_QueryNameExistence:
     case RQ_RegisterAccount:

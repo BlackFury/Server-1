@@ -1671,7 +1671,9 @@ void AsyncRQFUNC_CreatePlayer
     char receive;
 
 	// Wait for saving.
+    _LOG_DEBUG LOG_ALWAYS, "Character creation: worker waiting for pending saves." LOG_
     user->self->WaitForSaving();
+    _LOG_DEBUG LOG_ALWAYS, "Character creation: worker starting character creation." LOG_
 	
 	//user->Lock();
 	receive = user->self->load_character( lpStruct->csName, user->GetAccount(), lpStruct->lpbAnswers );
@@ -1681,7 +1683,8 @@ void AsyncRQFUNC_CreatePlayer
 	sending << (char)receive;		
 
 	user->self->packet_stats(sending);			
-	user->self->SendPlayerMessage( sending );
+    user->self->SendPlayerMessage( sending );
+    _LOG_DEBUG LOG_ALWAYS, "Character creation: queued response 25 with status %u.", static_cast<unsigned int>(static_cast<unsigned char>(receive)) LOG_
 
 	//user->Unlock();
 
@@ -1748,7 +1751,8 @@ void TFCMessagesHandler::RQFUNC_CreatePlayer
                 // Format the player name to make it legal.
                 FormatPlayerName::Format( &lpStruct->csName );
 
-				delete lpbName;
+				delete [] lpbName;
+				lpbName = NULL;
 				// Fill default parameters
 				FILL_ASYNC_PARAMS( lpStruct->sParams );
 
@@ -1756,21 +1760,26 @@ void TFCMessagesHandler::RQFUNC_CreatePlayer
                 lpStruct->csName.TrimRight();
 
 				// Call loading function asynchronously to avoid loading jams.
-				AsyncFuncQueue::GetMainQueue()->Call( AsyncRQFUNC_CreatePlayer, lpStruct );
+                _LOG_DEBUG LOG_ALWAYS, "Character creation: queueing worker." LOG_
+                AsyncFuncQueue::GetMainQueue()->Call( AsyncRQFUNC_CreatePlayer, lpStruct );
 						
 			}catch(TFCPacketException *e){
 				user->UseUnlock(__FILE__, __LINE__);
 				if( lpbName != NULL ){
-					delete lpbName;
+					delete [] lpbName;
 				}
 
-				LOG_PACKET_ERROR( "RQ_CreatePlayer" );
+                _LOG_DEBUG LOG_ALWAYS, "Character creation: could not read request payload." LOG_
+                LOG_PACKET_ERROR( "RQ_CreatePlayer" );
 				delete e;
 			}
-		}else{
-			user->UseUnlock(__FILE__, __LINE__);
-		}
-	}
+        } else {
+            _LOG_DEBUG LOG_ALWAYS, "Character creation: session state refused request; registered=%d in_game=%d.", user->registred, user->in_game LOG_
+            user->UseUnlock(__FILE__, __LINE__);
+        }
+    } else {
+        _LOG_DEBUG LOG_ALWAYS, "Character creation: another player operation is pending." LOG_
+    }
 
     RQ_FOOTER( "RQ_CreatePlayer" );
 }
