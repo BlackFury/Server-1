@@ -855,24 +855,24 @@ int main(int argc,char **argv)
         }        
 	// End of moved lines
 		_LOG_DEBUG  LOG_ALWAYS, "-----" LOG_
-		_LOG_DEBUG  LOG_ALWAYS, "Starting T4C server." LOG_
+		_LOG_DEBUG  LOG_ALWAYS, "Starting T5C server." LOG_
 		_LOG_DEBUG  LOG_ALWAYS, Version::sBuildStamp.c_str() LOG_
 		if ( theApp.sOracleHB.csState ){
 			_LOG_DEBUG  LOG_DEBUG_LVL4, "Oracle Heart Beat Delay: %u",theApp.sOracleHB.csDelay LOG_
 			_LOG_DEBUG  LOG_DEBUG_LVL4, "Oracle Heart Beat State: %u",theApp.sOracleHB.csState LOG_
 		}
         _LOG_DEATH  LOG_ALWAYS, "-----" LOG_
-        _LOG_DEATH  LOG_ALWAYS, "Starting T4C server." LOG_
+        _LOG_DEATH  LOG_ALWAYS, "Starting T5C server." LOG_
         _LOG_GAMEOP LOG_ALWAYS, "-----" LOG_
-        _LOG_GAMEOP LOG_ALWAYS, "Starting T4C server." LOG_
+        _LOG_GAMEOP LOG_ALWAYS, "Starting T5C server." LOG_
         _LOG_PC     LOG_ALWAYS, "-----" LOG_
-        _LOG_PC     LOG_ALWAYS, "Starting T4C server." LOG_
+        _LOG_PC     LOG_ALWAYS, "Starting T5C server." LOG_
         _LOG_ITEMS  LOG_ALWAYS, "-----" LOG_
-        _LOG_ITEMS  LOG_ALWAYS, "Starting T4C server." LOG_
+        _LOG_ITEMS  LOG_ALWAYS, "Starting T5C server." LOG_
         _LOG_NPCS   LOG_ALWAYS, "-----" LOG_
-        _LOG_NPCS   LOG_ALWAYS, "Starting T4C server." LOG_
+        _LOG_NPCS   LOG_ALWAYS, "Starting T5C server." LOG_
         _LOG_WORLD  LOG_ALWAYS, "-----" LOG_
-        _LOG_WORLD  LOG_ALWAYS, "Starting T4C server." LOG_
+        _LOG_WORLD  LOG_ALWAYS, "Starting T5C server." LOG_
      
 
         CString csSource;
@@ -1059,7 +1059,7 @@ int main(int argc,char **argv)
 		csExcpFile += _T("T4CServerGP.out");
 
 		CExpFltr::SetReportFile((LPTSTR)(LPCTSTR)csExcpFile);
-		CExpFltr::SetAppTitle(_T("T4C Server"));
+		CExpFltr::SetAppTitle(_T("T5C - Le Jugement Ultime"));
 
 		TRACE(_T("**%s\r\n"), (LPCTSTR)ServerPath);
 		
@@ -1210,15 +1210,9 @@ void CDECL EntryFunction(void *cu)
         CString csVersion;
         csVersion.Format( VERSION_STRING, dwVersion );
         
-        printf( "-----                                                   "
-                "\n%s.                                                   "
-                "\nCopyright(c) Rebirth inc. 1998-2017.                  "
-				"\nT4C: Rebirth special edition RC                       "
-				"\nAll rights reserved.\n                                "
-                "\n-----                                                 ",
-				Version::sBuildStamp.c_str()
-        );
-
+        printf("\nT5C - Le Jugement Ultime\n"
+               "Production et developpement : BF Prod\n%s\n\n",
+               Version::sBuildStamp.c_str());
 
 #ifdef _MONT4C
 	STARTUPINFO startInfo;
