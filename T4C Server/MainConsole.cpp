@@ -288,8 +288,8 @@ void MainConsole::TakeControl( void )
 
 		printf( "\n-----                                                     " 
                 "\nServer started on %s                                      "
-			    "\nPress F5  to switch on rain.                              " // steph désactivation +fog
-			    "\nPress F6  to switch off rain.                             " // steph désactivation +fog
+			    "\nPress F5  to switch on rain.                              " // steph dÃ©sactivation +fog
+			    "\nPress F6  to switch off rain.                             " // steph dÃ©sactivation +fog
                 "\nPress F10 to shutdown server.                             "
                 "\n-----                                                     "
                 "\n                                                          ",asctime(tmTime)
@@ -396,9 +396,9 @@ wsprintf(lpvMessage, "Un message du serveur" );
                     }
                     break;
                 case 63:
-                    printf( "\r\nPress F5 again twice to switch on Rain." ); // steph désactivation +Fog
+                    printf( "\r\nPress F5 again twice to switch on Rain." ); // steph dÃ©sactivation +Fog
                     if( getch() == 0 && getch() == 63 && getch() == 0 && getch() == 63 ){
-                        printf( " Rain switched on.\n" ); // steph désactivation +Fog
+                        printf( " Rain switched on.\n" ); // steph dÃ©sactivation +Fog
 						WorldPos wlPos = { 0, 0, 0 }; // BLBLBL
 						Broadcast::BCWeatherMsg( wlPos, 0, WEATHER_RAIN, true ); // BLBLBL
 						Broadcast::BCWeatherMsg( wlPos, 0, WEATHER_FOG, false ); // BLBLBL // steph false au lieu de true
@@ -408,9 +408,9 @@ wsprintf(lpvMessage, "Un message du serveur" );
                     }
                     break;
                 case 64:
-                    printf( "\r\nPress F6 again twice to switch off Rain." ); // steph désactivation +Fog
+                    printf( "\r\nPress F6 again twice to switch off Rain." ); // steph dÃ©sactivation +Fog
                     if( getch() == 0 && getch() == 64 && getch() == 0 && getch() == 64 ){
-                        printf( " Rain switched off.\n" ); // steph désactivation +Fog
+                        printf( " Rain switched off.\n" ); // steph dÃ©sactivation +Fog
 						WorldPos wlPos = { 0, 0, 0 }; // BLBLBL
 						Broadcast::BCWeatherMsg( wlPos, 0, WEATHER_RAIN, false ); // BLBLBL
 						Broadcast::BCWeatherMsg( wlPos, 0, WEATHER_FOG, false ); // BLBLBL
@@ -526,12 +526,6 @@ void MainConsole::Terminate( void )
 		SYSTEM_INFO s_siSystem;
 		GetSystemInfo(&s_siSystem);
 
-		// Delete dynamically loaded items
-		DynObjManager::Destroy();
-
-		// Unregister the units
-		Unit::UnRegisterUnits( );
-
         OleUninitialize();
 
 		TFCTimerManager::DestroyTimers();
@@ -554,6 +548,11 @@ void MainConsole::Terminate( void )
 
 		// Destroy the skills.
 		Skills::Destroy();
+
+        // World cells can dispatch OnDestroy while releasing their units.
+        // Keep the dynamic handlers and registrations alive until that cleanup is done.
+        DynObjManager::Destroy();
+        Unit::UnRegisterUnits();
 
         // Disable deadlock checking.
         CDeadlockDetector::Destroy();
