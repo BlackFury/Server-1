@@ -32,6 +32,7 @@ pub struct GameDatabase {
     connection: Conn,
     rows: std::vec::IntoIter<Row>,
     current: Option<Row>,
+    last_server_error: u32,
 }
 
 impl GameDatabase {
@@ -48,6 +49,7 @@ impl GameDatabase {
             connection,
             rows: Vec::new().into_iter(),
             current: None,
+            last_server_error: 0,
         })
     }
 
@@ -93,6 +95,7 @@ pub unsafe extern "C" fn t4c_db_query(db: *mut GameDatabase, query: *const c_cha
         return 0;
     };
     db.clear();
+    db.last_server_error = 0;
     if query.is_null() {
         return 0;
     }
@@ -103,8 +106,17 @@ pub unsafe extern "C" fn t4c_db_query(db: *mut GameDatabase, query: *const c_cha
             db.rows = rows.into_iter();
             1
         }
+        Err(mysql::Error::MySqlError(error)) => {
+            db.last_server_error = u32::from(error.code);
+            0
+        }
         Err(_) => 0,
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn t4c_db_last_server_error(db: *const GameDatabase) -> u32 {
+    (unsafe { db.as_ref() }).map_or(0, |db| db.last_server_error)
 }
 
 #[no_mangle]
@@ -275,7 +287,9 @@ mod tests {
             unsafe { t4c_db_query(db, c"UPDATE nonexistent SET Qty=9".as_ptr()) },
             0
         );
+        assert_eq!(unsafe { t4c_db_last_server_error(db) }, 1146);
         send(c"ROLLBACK");
+        assert_eq!(unsafe { t4c_db_last_server_error(db) }, 0);
 
         // Verify committed state using a new database connection.
         let mut reader = GameDatabase::open(&url).unwrap();

@@ -4,6 +4,7 @@
 #include "T4CLog.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <system_error>
 
@@ -34,6 +35,27 @@ namespace {
         }
         *output = static_cast<Integer>(value);
         return readOk;
+    }
+
+    const char* saveStatementTarget(const char* query) {
+        const char* prefixes[] = { "INSERT INTO ", "DELETE FROM ", "UPDATE " };
+        const char* tables[] = { "PlayingCharacters", "PlayerItems", "ChestItems",
+                                 "Flags", "Boosts", "Effects", "PlayerSkills", "PlayerSpells" };
+        for (const char* prefix : prefixes) {
+            const size_t prefixLength = std::strlen(prefix);
+            if (std::strncmp(query, prefix, prefixLength) != 0) {
+                continue;
+            }
+            const char* name = query + prefixLength;
+            for (const char* table : tables) {
+                const size_t tableLength = std::strlen(table);
+                if (std::strncmp(name, table, tableLength) == 0 &&
+                    (name[tableLength] == ' ' || name[tableLength] == '(' || name[tableLength] == '\0')) {
+                    return table;
+                }
+            }
+        }
+        return "unclassified";
     }
 
     void databaseStartupError() {
@@ -108,7 +130,12 @@ BOOL cODBCMage::SendRequest(LPCTSTR query, bool knownError) {
         return TRUE;
     }
     if (!knownError) {
-        _LOG_DEBUG LOG_GEN_ERRORS, "MariaDB statement failed." LOG_
+        const uint32_t code = t4c_db_last_server_error(database);
+        if (code != 0) {
+            _LOG_DEBUG LOG_GEN_ERRORS, "MariaDB statement failed (server code %u).", code LOG_
+        } else {
+            _LOG_DEBUG LOG_GEN_ERRORS, "MariaDB statement failed (no server error code available)." LOG_
+        }
     }
     return FALSE;
 }
@@ -214,11 +241,24 @@ void cODBCMage::WriteBatches() {
         {
             std::lock_guard<std::recursive_mutex> lock(connectionLock);
             saved = SendRequest("START TRANSACTION") != FALSE;
-            batch.requests->ToHead();
-            while (saved && batch.requests->QueryNext()) {
-                saved = SendRequest(batch.requests->Object()->csQuery) != FALSE;
+            if (!saved) {
+                _LOG_DEBUG LOG_GEN_ERRORS, "Save batch failed to start its transaction." LOG_
             }
-            saved = saved && Commit();
+            batch.requests->ToHead();
+            unsigned int statement = 0;
+            while (saved && batch.requests->QueryNext()) {
+                ++statement;
+                const char* sql = batch.requests->Object()->csQuery;
+                saved = SendRequest(sql) != FALSE;
+                if (!saved) {
+                    _LOG_DEBUG LOG_GEN_ERRORS, "Save batch failed at statement %u (%s).",
+                        statement, saveStatementTarget(sql) LOG_
+                }
+            }
+            if (saved && !Commit()) {
+                saved = false;
+                _LOG_DEBUG LOG_GEN_ERRORS, "Save batch failed at commit." LOG_
+            }
             if (!saved) {
                 Rollback();
             }
