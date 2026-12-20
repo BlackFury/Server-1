@@ -647,7 +647,7 @@ void AsyncReportGP
 	GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
 
 	//Trace
-	{
+	if (ODBCHarness) {
 		//Get vectors
 		csVectorRequest csVector;
 		loVectorDuration loVector;
@@ -661,33 +661,35 @@ void AsyncReportGP
 			GPFile.Write( (*i), (*i).GetLength() );        
 		}
 		csVector.clear();
-		//Compute the mean values and get the two last values
-		unsigned long bigMean=0, smallMean=0, lastValue=0, lastLastValue=0;
-		loVectorDuration::iterator j;
-		for( j = loVector.begin(); j != loVector.end(); j++ ){
-			bigMean += (*j);
-		}
-		bigMean = bigMean / VECTOR_SIZE;
-		//bigMean = bigMean/VECTOR_SIZE > 100000 ? 0 : bigMean/VECTOR_SIZE;//If pb with little values
-		for( j = (loVector.end())-10; j != loVector.end(); j++ ){
-			smallMean += (*j);
-		}
-		smallMean = smallMean/10;
-		lastValue = *(loVector.end()-1);
-		lastLastValue = *((loVector.end()) - 2);
-		loVector.clear();
-		//Write the values in the GPFile
-		GPmsg = _T("\r\n[average of the ODBC request duration]\r\n-----\r\n");
-		GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
-		GPmsg.Format(_T("\r\n[average of the %u last values = %u ms]"),VECTOR_SIZE,bigMean);
-		GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
-		GPmsg.Format(_T("\r\n[average of the %u last values = %u ms]"),10,smallMean);
-		GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+        // A crash can occur before ten queries have been recorded.
+        const auto count = loVector.size();
+        const auto recentCount = count < 10 ? count : 10;
+        unsigned long long total = 0;
+        unsigned long long recentTotal = 0;
+        for (auto duration = loVector.begin(); duration != loVector.end(); ++duration)
+            total += *duration;
+        for (auto index = count - recentCount; index < count; ++index)
+            recentTotal += loVector[index];
 
-		GPmsg.Format(_T("\r\n[the last duration takes %u ms]"),lastValue);
-		GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
-		GPmsg.Format(_T("\r\n[lastlast duration takes %u ms]"),lastLastValue);
-		GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+        GPmsg = _T("\r\n[database request durations]\r\n-----\r\n");
+        GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+        if (count != 0) {
+            GPmsg.Format(_T("\r\n[average of %u values = %lu ms]"),
+                         static_cast<unsigned int>(count), static_cast<unsigned long>(total / count));
+            GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+            GPmsg.Format(_T("\r\n[average of the last %u values = %lu ms]"),
+                         static_cast<unsigned int>(recentCount), static_cast<unsigned long>(recentTotal / recentCount));
+            GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+            GPmsg.Format(_T("\r\n[the last duration takes %lu ms]"), loVector.back());
+            GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+            if (count > 1) {
+                GPmsg.Format(_T("\r\n[the previous duration takes %lu ms]"), loVector[count - 2]);
+                GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+            }
+        } else {
+            GPmsg = _T("\r\n[no database request durations recorded]");
+            GPFile.Write((LPCTSTR)GPmsg, GPmsg.GetLength());
+        }
 	}
 	//Trace
 
