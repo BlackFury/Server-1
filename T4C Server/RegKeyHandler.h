@@ -1,34 +1,27 @@
-#if !defined(AFX_REGKEYHANDLER_H__1B901DD3_FE30_11D0_88FB_00E029058623__INCLUDED_)
-#define AFX_REGKEYHANDLER_H__1B901DD3_FE30_11D0_88FB_00E029058623__INCLUDED_
-
-#if _MSC_VER >= 1000
 #pragma once
-#endif // _MSC_VER >= 1000
 
-class __declspec(dllexport) RegKeyHandler  
+#include <string>
+
+// The historical profile API now reads and writes the server's SQLite configuration.
+class __declspec(dllexport) RegKeyHandler
 {
 public:
-	RegKeyHandler();
-	virtual ~RegKeyHandler();
+    RegKeyHandler() = default;
+    virtual ~RegKeyHandler();
 
-	BOOL Open(HKEY key, LPCTSTR subkey);
-	BOOL Create(HKEY key, LPCTSTR subkey);
-	void Close( void );
+    static bool Initialize();
+    static bool ImportRegistry(bool use32BitView);
+    static bool InitializeLocalConfig();
 
-	BOOL DeleteValue( LPCTSTR item );
-	BOOL DeleteKey(  LPCTSTR subkey );
+    BOOL Open(HKEY key, LPCTSTR subkey);
+    void Close();
 
-	LPCTSTR GetProfileString(LPCTSTR item, LPCTSTR default_arg);
-	DWORD   GetProfileInt(LPCTSTR item, DWORD default_arg);
-
-	void WriteProfileString(LPCTSTR item, LPCTSTR value);
-	void WriteProfileInt(LPCTSTR item, DWORD value);
+    BOOL DeleteValue(LPCTSTR item);
+    LPCTSTR GetProfileString(LPCTSTR item, LPCTSTR defaultValue);
+    DWORD GetProfileInt(LPCTSTR item, DWORD defaultValue);
+    BOOL WriteProfileString(LPCTSTR item, LPCTSTR value);
 
 private:
-	LPCTSTR subkey;
-	HKEY    mainkey;
-	HKEY    keyhandle;	
-	TCHAR	returnstr[1024];
+    std::string section;
+    std::string returnValue;
 };
-
-#endif // !defined(AFX_REGKEYHANDLER_H__1B901DD3_FE30_11D0_88FB_00E029058623__INCLUDED_)

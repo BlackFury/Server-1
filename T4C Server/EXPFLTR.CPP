@@ -159,9 +159,14 @@ void CExpFltr::log_exception(CONTEXT *ctxtRec, LPTSTR errorMsg, void *excpAddr)
 			WriteFile(hFile, buffer , lstrlen(buffer), &nBytes, NULL);
 	
 			// Output: Address: <addr>  Error: Error message generated
-			_stprintf(buffer, _T("Address:%#lx  Error: %s\r\n"), excpAddr, errorMsg);
+			_stprintf(buffer, _T("Address:%p  Error: %s\r\n"), excpAddr, errorMsg);
 			WriteFile(hFile, buffer, lstrlen(buffer), &nBytes, NULL);
 
+#if defined(_M_X64)
+            _stprintf(buffer, _T("CtlReg: IP=%016llX SP=%016llX BP=%016llX Flags=%08X\r\n"),
+                ctxtRec->Rip, ctxtRec->Rsp, ctxtRec->Rbp, ctxtRec->EFlags);
+            WriteFile(hFile, buffer, lstrlen(buffer), &nBytes, NULL);
+#else
 			// Output: Register variables listing
 			_stprintf(buffer,_T("IntReg:\tDI=%08X SI=%08X AX=%04X BX=%04X CX=%04X DX=%04X\r\n"),
 				ctxtRec->Edi,ctxtRec->Esi,ctxtRec->Eax,ctxtRec->Ebx,ctxtRec->Ecx,
@@ -174,6 +179,7 @@ void CExpFltr::log_exception(CONTEXT *ctxtRec, LPTSTR errorMsg, void *excpAddr)
 				ctxtRec->SegCs,ctxtRec->SegSs);
 			WriteFile(hFile, buffer, lstrlen(buffer), &nBytes, NULL);	
 
+#endif
 			_stprintf(buffer,_T("Code at current IP: "));
 			short i, pos;
 			LPBYTE p = (LPBYTE)excpAddr;
@@ -202,6 +208,27 @@ void CExpFltr::log_exception(CONTEXT *ctxtRec, LPTSTR errorMsg, void *excpAddr)
 				ms.dwTotalPageFile, ms.dwAvailPageFile, ms.dwTotalVirtual, ms.dwAvailVirtual);
 			WriteFile(hFile, buffer, lstrlen(buffer), &nBytes, NULL);
 
+#if defined(_M_X64)
+            CONTEXT stackContext = *ctxtRec;
+            STACKFRAME64 frame = {};
+            frame.AddrPC.Offset = stackContext.Rip;
+            frame.AddrStack.Offset = stackContext.Rsp;
+            frame.AddrFrame.Offset = stackContext.Rbp;
+            frame.AddrPC.Mode = frame.AddrStack.Mode = frame.AddrFrame.Mode = AddrModeFlat;
+            HANDLE process = GetCurrentProcess();
+            if (SymInitialize(process, NULL, TRUE)) {
+                for (int level = 0; level < MAX_FUNC; ++level) {
+                    if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, GetCurrentThread(), &frame,
+                        &stackContext, NULL, SymFunctionTableAccess64, SymGetModuleBase64, NULL)
+                        || !frame.AddrPC.Offset) {
+                        break;
+                    }
+                    _stprintf(buffer, _T("  %016llX\r\n"), frame.AddrPC.Offset);
+                    WriteFile(hFile, buffer, lstrlen(buffer), &nBytes, NULL);
+                }
+                SymCleanup(process);
+            }
+#else
 			// Print the memory map
 			DWORD *stackStart[MAX_STACK], *stackEnd[MAX_STACK];
 			DWORD nStacks= MAX_STACK;
@@ -210,6 +237,8 @@ void CExpFltr::log_exception(CONTEXT *ctxtRec, LPTSTR errorMsg, void *excpAddr)
 			// Print the stack and the calling stack functions
 			log_stack(hFile, (DWORD *)ctxtRec->Esp, (DWORD *)ctxtRec->Ebp, stackStart, 
 				stackEnd, nStacks, excpAddr, ctxtRec);
+
+#endif
 
 			// add two lines...
 			_stprintf(buffer, _T("\r\n\r\n"));
@@ -226,6 +255,7 @@ void CExpFltr::log_exception(CONTEXT *ctxtRec, LPTSTR errorMsg, void *excpAddr)
 
 
 /**********************************************************************************/
+#if defined(_M_IX86)
 void CExpFltr::log_mem_map(HANDLE hFile, DWORD **stackStart, DWORD **stackEnd, DWORD *nStacks)
 /**********************************************************************************/
 // Log to the report file, the memory map!
@@ -954,6 +984,8 @@ LPTSTR CExpFltr::memType2Text(DWORD memType)
 
 // outside UTILITIES..
 /**********************************************************************************/
+#endif
+
 void CExpFltr::SetReportFile(LPTSTR file_name)
 /**********************************************************************************/
 // set the report file to be used for reports of exception errors

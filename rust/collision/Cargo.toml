@@ -7,6 +7,13 @@ publish = false
 [lib]
 crate-type = ["staticlib"]
 
+[features]
+direct-auth = ["dep:mysql", "dep:encoding_rs"]
+
+[dependencies]
+encoding_rs = { version = "0.8.35", optional = true }
+mysql = { version = "28.0.4", default-features = false, features = ["minimal-rust", "rustls-tls-ring"], optional = true }
+
 [profile.dev]
 panic = "abort"
 

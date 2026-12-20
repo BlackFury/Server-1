@@ -353,8 +353,8 @@ LONG __stdcall DefaultExcpFilter
 		threadName += " [ Unnamed thread :( ]";
 	}
 
-    _EXITLOG "\r\n+++[EXCEPTION at 0x%x in thread %s] %u/%u/%u %02u:%02u:%02u +++",
-        lp->ContextRecord->Eip,
+    _EXITLOG "\r\n+++[EXCEPTION at %p in thread %s] %u/%u/%u %02u:%02u:%02u +++",
+        lp->ExceptionRecord->ExceptionAddress,
         threadName.c_str(),
         sysTime.wMonth,
         sysTime.wDay,
@@ -466,6 +466,15 @@ void sigfunc(int s){
 // to add something here.
 int main(int argc,char **argv)
 {	
+    if (argc == 2 && _stricmp(argv[1], "--import-registry") == 0)
+        return RegKeyHandler::ImportRegistry(false) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 2 && _stricmp(argv[1], "--import-registry-32") == 0)
+        return RegKeyHandler::ImportRegistry(true) ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (argc == 2 && _stricmp(argv[1], "--init-local-config") == 0)
+        return RegKeyHandler::InitializeLocalConfig() ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (!RegKeyHandler::Initialize())
+        return EXIT_FAILURE;
+
 	bool startAsService = false;
 	// Setup the signal handler(s).
 	 signal( SIGABRT, sigfunc );
@@ -553,16 +562,6 @@ int main(int argc,char **argv)
 		TCHAR		path[_MAX_PATH * 2];	
 		char        stop_char = ' ';
 
-#ifdef WIN32
-		// Removing an unused key for the registry ... why setting it ?
-        {
-            RegKeyHandler regKey;
-            regKey.Open( HKEY_LOCAL_MACHINE, "SOFTWARE\\Vircom\\The 4th Coming Server" );
-            regKey.DeleteValue( "SHUTDOWN" );
-            regKey.Close();            
-        }
-#endif
-		
 		loop = GetModuleFileName( GetModuleHandle( NULL ), path, _MAX_PATH * 2 );		
 		// Find next backslash
 		do{
@@ -574,7 +573,7 @@ int main(int argc,char **argv)
 
         
 		//////////////////////////////////////////////////////////////////////////////////////////
-		// Load the registry!
+		// Load server configuration.
 		RegKeyHandler regKey;
 		// Paths.
 		if( regKey.Open( HKEY_LOCAL_MACHINE, T4C_KEY PATHS_KEY ) ){
@@ -898,8 +897,8 @@ int main(int argc,char **argv)
 
 			_LOG_DEBUG
 				LOG_CRIT_ERRORS,
-				"\n     Could not open registry key " T4C_KEY NETWORK_KEY " required by T4C Server."
-				"\n     Run T4C Server Setup from the control panel to setup the registry keys."
+				"\n     Missing server configuration section " T4C_KEY NETWORK_KEY " required by T4C Server."
+				"\n     Check server-config.sqlite3."
 				"\n     Using default values."
 			LOG_
 		}
@@ -943,164 +942,14 @@ int main(int argc,char **argv)
                 return false;
             }
 
-            // If the T4C_CRASH key was specified.
-            /*if( regKey.GetProfileInt( "T4C_CRASH", 0 ) != 0 ){
-                // Delete the key.
-                regKey.DeleteValue( "T4C_CRASH" );
-
-                // If the privacy key is set, do not send email.
-                if( regKey.GetProfileInt( "PRIVACY", 0 ) == 0 ){
-                    // Get the system time
-                    SYSTEMTIME sysTime; 
-	                GetLocalTime(&sysTime);
-
-                    try{
-
-                        CString csGPfile = theApp.sPaths.csLogPath;
-                        csGPfile += "T4CServerGP.out";
-
-                        CString domain;
-                        CString mainText;
-
-                        {
-                            char hostName[ 256 ];                        
-                                                        
-                            gethostname( hostName, 256 );
-                        
-                            domain = hostName;
-                            
-                            in_addr mainIP;
-                            DWORD dwVersion = SERVER_CONNECTION_HI_VERSION;
-                            {
-                                RegKeyHandler regKey;
-                                regKey.Open( HKEY_LOCAL_MACHINE, "Software\\Vircom\\The 4th Coming Server\\GeneralConfig" );
-
-                                // Fetch version from registry, otherwise default to the executable's version.
-                                dwVersion = regKey.GetProfileInt( "Version", SERVER_CONNECTION_HI_VERSION );
-                                regKey.Close();
-                            }
-                            
-                            FindIPAddress( &mainIP.S_un.S_addr, 1 );
-                            RegKeyHandler key;
-                            key.Open( HKEY_LOCAL_MACHINE, "System\\CurrentControlSet\\Services\\Tcpip\\Parameters" );
-
-                            domain += ".";
-                            domain += key.GetProfileString( "domain", "" );
-
-                            mainText =  "GP fault.";
-                            mainText += "\r\n";
-                            mainText += format( "\r\nServer version: v%u.",
-                                            dwVersion
-                                        );
-                            mainText += format( "\r\nCompany name: %s",
-                                            theApp.sContact.csCompanyName
-                                        );
-                            mainText += format( "\r\nAdministrator Email: %s",
-                                            theApp.sContact.csAdminEmail
-                                        );                                                
-                            mainText += format( 
-                                            "\r\nComing from address %s, host %s",
-                                            inet_ntoa( mainIP ),
-                                            (LPCTSTR)domain
-                                        );
-                            
-                            key.Close();
-
-                            CString license;
-
-                            key.Open( HKEY_LOCAL_MACHINE, "Software\\Vircom\\The 4th Coming Server" );
-                            LPCTSTR szLicense = key.GetProfileString( "License", "" );
-
-                            if( strlen( szLicense ) >= 22 ){
-                                license = &szLicense[ 22 ];
-                            }else{
-                                license = "<invalid>";
-                            }
-                            
-                            mainText += format(
-                                            "\r\nClient ID: %s",
-                                            (LPCTSTR)license
-                                        );
-
-                        }
-
-                        string deadlockFile( theApp.sPaths.csLogPath );
-                        deadlockFile += "deadlock.txt";
-
-                        string heavyDbg = theApp.sPaths.csLogPath;
-                        heavyDbg += "heavydbg.txt";
-
-                        string exitLog = theApp.sPaths.csLogPath;
-                        exitLog += "exit.txt";
-
-
-                        list< const char * > extraFileList;
-                        extraFileList.push_back( deadlockFile.c_str() );
-                        extraFileList.push_back( heavyDbg.c_str() );
-                        extraFileList.push_back( exitLog.c_str() );
-
-
-                        EasyMail()(
-                            "smtp.vircom.com", 
-                            (LPCTSTR)theApp.sContact.csAdminEmail,
-                            "t4ccrash@the4thcoming.com", 
-                            format(
-                                "T4C crash on %s (%s) at %02u/%02u/%04u %02u:%02u:%02u",
-                                (LPCTSTR)theApp.sContact.csCompanyName,
-                                (LPCTSTR)domain,
-                                sysTime.wMonth,
-                                sysTime.wDay,
-                                sysTime.wYear, 
-                                sysTime.wHour, 
-                                sysTime.wMinute,
-                                sysTime.wSecond
-                            ),
-                            (LPCTSTR)mainText,
-                            (LPCTSTR)csGPfile,
-                            "crashreports@the4thcoming.com",
-                            "p0rt1cule",
-                            &extraFileList
-                        );
-
-                        CString newGPfile( csGPfile );
-
-                        // Append date/time to GP.
-                        newGPfile += format(
-                                ".%u%u%u.%02u%02u%04u.bck",
-                                sysTime.wSecond,
-                                sysTime.wMinute,
-                                sysTime.wHour,
-                                sysTime.wDay,
-                                sysTime.wMonth,
-                                sysTime.wYear
-                         );
-
-                        DeleteFile( deadlockFile.c_str() );
-                        DeleteFile( heavyDbg.c_str() );
-                        DeleteFile( exitLog.c_str() );
-
-                        // Rename GP.
-                        CFile::Rename( csGPfile, newGPfile );
-                    }catch(...){
-                        _LOG_DEBUG
-                            LOG_DEBUG_HIGH,
-                            "Crashed initializing emails."
-                        LOG_
-                    }
-                }
-            }
-
-
-			regKey.Close();
-			*/
 		}else{
 			theApp.sGeneral.wNbWarnings = 5;
 			theApp.sGeneral.dwTimeBeforeWarning = 2500;
 
 			_LOG_DEBUG
 				LOG_CRIT_ERRORS,
-				"\n     Could not open registry key " T4C_KEY GEN_CFG_KEY " required by T4C Server."
-				"\n     Run T4C Server Setup from the control panel to setup the registry keys."
+				"\n     Missing server configuration section " T4C_KEY GEN_CFG_KEY " required by T4C Server."
+				"\n     Check server-config.sqlite3."
 				"\n     Using default values."
 			LOG_
 		}
@@ -1160,41 +1009,6 @@ int main(int argc,char **argv)
             theApp.sAuth.csODBC_Where.TrimLeft();
 	            
             
-            /*CString csIP = regKey.GetProfileString( "VOP_SEC_IP", "0.0.0.0" );            
-            csIP.TrimRight();
-            csIP.TrimLeft();
-            theApp.sAuth.csVOP_SECIP = csIP;
-            TRACE( "\r\nIP: '%s')", (LPCTSTR)csIP );
-            csIP = regKey.GetProfileString( "VOP_NAS_IP", "0.0.0.0" );
-            csIP.TrimRight();
-            csIP.TrimLeft();
-            theApp.sAuth.csVOP_NASIP = csIP;
-
-            theApp.sAuth.csWGKey = regKey.GetProfileString( "WG_T4C_KEY", "" );
-            theApp.sAuth.csWGKey.TrimRight();
-            theApp.sAuth.csWGKey.TrimLeft();
-
-            theApp.sAuth.csRemoteWGKey = regKey.GetProfileString( "REMOTE_WG_T4C_KEY", "" );
-            theApp.sAuth.csRemoteWGKey.TrimRight();
-            theApp.sAuth.csRemoteWGKey.TrimLeft();
-
-            theApp.sAuth.wVOP_SECPort = (WORD)regKey.GetProfileInt( "VOP_SEC_PORT", 0 );
-            theApp.sAuth.csVOP_Secret = regKey.GetProfileString( "VOP_SECRET", "T4CSecret" );
-            
-            theApp.sAuth.m_StripRealmPartOfAccount = regKey.GetProfileInt( "VOP_STRIP_REALM", 0 ) != 0 ? true : false;
-
-            theApp.sAuth.wAcctPort = (WORD)regKey.GetProfileInt( "VOP_ACCT_PORT", 0 );
-            theApp.sAuth.csAcctIP  = regKey.GetProfileString( "VOP_ACCT_IP", "" );
-
-            theApp.sAuth.w2ndAuthPort = (WORD)regKey.GetProfileInt( "VOP_2ND_AUTH_PORT", 0 );
-            theApp.sAuth.cs2ndAuthIP  = regKey.GetProfileString( "VOP_2ND_AUTH_IP", "" );
-            theApp.sAuth.w2ndAcctPort = (WORD)regKey.GetProfileInt( "VOP_2ND_ACCT_PORT", 0 );
-            theApp.sAuth.cs2ndAcctIP  = regKey.GetProfileString( "VOP_2ND_ACCT_IP", "" );
-
-            TRACE( "\r\nIP: '%s'", (LPCTSTR)csIP, theApp.sAuth.csVOP_NASIP );
-            TRACE( "..%s..", (LPCTSTR)theApp.sAuth.csVOP_Secret );
-			*/
-
             //theApp.sAuth.csRealm = regKey.GetProfileString( "AUTH_REALM", "" );
 //DC
 			/*theApp.sAuth.csWGFlag = static_cast< DWORD >( regKey.GetProfileInt( "WG_FLAG",  0 ) );
@@ -1221,14 +1035,13 @@ int main(int argc,char **argv)
             theApp.sAuth.csODBC_Account = "Account";
             theApp.sAuth.boODBC_DeductCredits = FALSE;
             //theApp.sAuth.wVOP_SECPort = 0;
-            //theApp.sAuth.csVOP_Secret = "T4CSecret";
 			theApp.dwEncryptedPassword = 0;
 			theApp.dwPasswordCaseSensitive = 0;
 
 			_LOG_DEBUG
 				LOG_CRIT_ERRORS,
-				"\n     Could not open registry key " T4C_KEY AUTH_KEY " required by T4C Server."
-				"\n     Run T4C Server Setup from the control panel to setup the registry keys."
+				"\n     Missing server configuration section " T4C_KEY AUTH_KEY " required by T4C Server."
+				"\n     Check server-config.sqlite3."
 				"\n     Using default values."
 			LOG_
         }
@@ -1250,37 +1063,6 @@ int main(int argc,char **argv)
 
 		TRACE(_T("**%s\r\n"), (LPCTSTR)ServerPath);
 		
-		CString messagepath = ServerPath + "T4C Messages.dll";
-			
-		// If the directory specified by "ServerPath" is invalid, inform the user and use normal path
-		CFileFind check;
-		if(!check.FindFile(ServerPath + ".")){
-			LPCTSTR param[2] = {(LPCTSTR)ServerPath, path};
-			
-			TRACE(_T("%s--"), param[0]);
-			TRACE(_T("%s"), param[1]);
-
-//			ReportError Err(__WARNING_PATH_NOT_FOUND, 2, param);
-
-			_LOG_DEBUG LOG_ALWAYS, "Server path %s not found", (LPCTSTR)ServerPath LOG_
-
-			messagepath = path;
-			messagepath += "T4C Messages.dll";
-		}
-		
-		
-		{		
-			RegKeyHandler EventLog;
-			if(!EventLog.Open(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\T4C Server"))
-			{
-				_LOG_DEBUG LOG_MISC_1, "Creating new NT EventViewer application entry: T4C Server" LOG_
-
-				EventLog.Create(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\T4C Server");
-				EventLog.WriteProfileString(_T("EventMessageFile"), (LPCTSTR)messagepath);
-				EventLog.WriteProfileInt(_T("TypesSupported"),  EVENTLOG_ERROR_TYPE | EVENTLOG_WARNING_TYPE | EVENTLOG_INFORMATION_TYPE);
-			}
-		}
-
 		theApp.dwPVPDropDisabled = 0;
 
 /*
@@ -1696,21 +1478,6 @@ void __cdecl StopFunction(void *cus)
 //									  DWORD *dwAPIVersion);
 
    
-
-#ifdef DETERMINATE_DB_PASSWORD    
-    char szPwd[] = "Gh0s73y3";
-    
-    Random rnd;
-    int i;
-    TRACE( "\r\nPwd: " );
-    rnd.SetSeed( 11677 );
-    for( i =0; i < sizeof( szPwd ); i++ ){
-        TRACE( "%u ", szPwd[ i ] ^ rnd( 0, 255 ) );
-    }
-    TRACE( "\r\n" );
-
-    exit( 0 );
-#endif    
 
 /* End of Block [1] */
 

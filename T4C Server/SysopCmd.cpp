@@ -4974,10 +4974,9 @@ BOOL SysopCmd::VerifySysopCommand
 		
 		RegKeyHandler regKey; 
 
-        if( regKey.Open( HKEY_LOCAL_MACHINE, T4C_KEY GEN_CFG_KEY ) )
+        if( regKey.Open( HKEY_LOCAL_MACHINE, T4C_KEY GEN_CFG_KEY ) &&
+            regKey.WriteProfileString( "WelcomeMessage", PARAM( 0 ) ) )
 		{
-			regKey.WriteProfileString( "WelcomeMessage", PARAM( 0 ) );			
-
 			CREATE_MESSAGE( "The welcome message has been correctly changed." );
 			SEND_MESSAGE
 		}

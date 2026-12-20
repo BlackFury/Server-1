@@ -2495,10 +2495,17 @@ BOOL Unit::SaveEffects
 					
 		lptlEffectList->Lock();
 		lptlEffectList->ToHead();
-		
+        const DWORD currentRound = TFCMAIN::GetRound();
 
-		while( lptlEffectList->QueryNext() ){
-			lpEffect = lptlEffectList->Object();
+        while( lptlEffectList->QueryNext() ){
+            lpEffect = lptlEffectList->Object();
+
+            // Zero is reserved for permanent effects. Expired timed effects are not restored.
+            const DWORD deadline = lpEffect->dwTimer;
+            if( deadline != 0 && deadline <= currentRound ){
+                continue;
+            }
+            const DWORD remaining = deadline == 0 ? 0 : deadline - currentRound;
 
             DATA_SAVE sSaveData;
 		    ZeroMemory( &sSaveData, sizeof( DATA_SAVE ) );
@@ -2524,7 +2531,7 @@ BOOL Unit::SaveEffects
                         "%d,"   // BaseOwnerID
 					    "%d,"	// EffectID
 					    "%d,"	// EffectType
-					    "%d,"	// Timer
+					    "%u,"	// Timer
 					    "'%s'," // EffectData
                         "%d,"   // TotalDuration
                         "%u,"   // BindedSpellID
@@ -2533,7 +2540,7 @@ BOOL Unit::SaveEffects
                         dwBaseOwnerID,
 					    lpEffect->dwEffect,
 					    lpEffect->bEffectType,
-					    ( lpEffect->dwTimer - TFCMAIN::GetRound() ),
+					    static_cast<unsigned int>(remaining),
 					    lpbTextData,
                         lpEffect->dwTotalDuration,
                         lpEffect->bindedSpellID,
@@ -2695,7 +2702,8 @@ void Unit::DeferredLoadEffects( void )
     for( i = deferredEffectLoad.begin(); i != deferredEffectLoad.end(); i++ ){
         LPUNIT_EFFECT lpEffect = new UNIT_EFFECT;
 	                    
-        lpEffect->dwTimer = (*i).effectTimer TDELAY;
+        const DWORD remaining = (*i).effectTimer;
+        lpEffect->dwTimer = remaining == 0 ? 0 : (remaining TDELAY);
         lpEffect->dwEffect = (*i).effectId;
         lpEffect->bEffectType = (BYTE)(*i).effectType;
         lpEffect->dwTotalDuration = (*i).totalDuration;

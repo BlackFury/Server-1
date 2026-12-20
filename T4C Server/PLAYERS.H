@@ -9,7 +9,9 @@
 #include "Objects.h"
 #include "Lock.h"
 #include "WINSOCK.H"
+#include <condition_variable>
 #include <list>
+#include <mutex>
 
 #define MAX_CHATTERS	5
 
@@ -234,7 +236,6 @@ public:
 	bool boSanctuPlug;
 	
 private:
-    DWORD loadingCount;
     bool  pages;
     bool  boCanPVP;
     bool  boFullPVP;
@@ -265,7 +266,10 @@ private:
 	//TemplateList <CStringAndRace> PCs;
 	TemplateList <CStringAndRace> *pPCs;
 
-	CLock csUsageLock;
+    // A packet thread reserves the player and an async worker releases it.
+    std::mutex usageMutex;
+    std::condition_variable usageReleased;
+    bool usageInProgress = false;
 
     static DWORD dwAutoSaveFrequency;
 

@@ -243,3 +243,6 @@ ModelManifest.xml
 
 # FAKE - F# Make
 .fake/
+# Local server configuration and SQLite sidecars
+server-config.sqlite3
+server-config.sqlite3-*

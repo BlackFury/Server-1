@@ -34,7 +34,6 @@ static cODBCMage ODBCUsers;
 #define DB_UserLevel				3
 
 
-//#define VOP_KEY  "VSEC941145"
 
 namespace{
     class CAutoLoad{
@@ -53,9 +52,6 @@ DWORD Players::dwAutoSaveFrequency = 240; //BLBLBL mis à 240 au lieu de 120, pou
 Players::Players()
 {	
 //	InitializeCriticalSection( &csPacketLock );
-//	InitializeCriticalSection( &csUsageLock );
-	
-    loadingCount = 0;
 	//	IP_addr = "";
 //	port_addr = 0;
 
@@ -160,7 +156,7 @@ void Players::InitializeODBC( void )
 // 
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-	ODBCUsers.Connect( USERS_DSN, USERS_USER, USERS_PWD );
+	ODBCUsers.Connect();
 
     TFormat format;
 
@@ -195,6 +191,8 @@ void Players::DestroyODBC( void )
 //////////////////////////////////////////////////////////////////////////////////////////
 {
     TFormat format;
+
+    ODBCUsers.WaitForODBCShutdown();
 
     // Flush all online user records.
     ODBCUsers.SendRequest( 
@@ -485,9 +483,6 @@ void Players::WriteCreditDeduction( void )
             if( theApp.sAuth.bAuthentificationMethod == ODBC_AUTH ){
                 // If a credit field was specified.
                 if( !theApp.sAuth.csODBC_Credits.IsEmpty() ){
-                    // Get the ODBC authentification connection.
-                    cODBCMage *lpODBCAuth = TFCMessagesHandler::GetODBCAuth();
-
                     time_t ttCurTime;
                     time( &ttCurTime );                
 
@@ -496,6 +491,13 @@ void Players::WriteCreditDeduction( void )
                 
                     int nCredits = dwCredits - (DWORD)dOnlineTime; // Substract seconds.
                     nCredits = nCredits < 0 ? 0 : nCredits;
+
+                    if (TFCMessagesHandler::UsesDirectAuth()) {
+                        TFCMessagesHandler::WriteDirectCredits(GetAccount(), nCredits);
+                        return;
+                    }
+
+                    cODBCMage *lpODBCAuth = TFCMessagesHandler::GetODBCAuth();
 
                     TemplateList< SQL_REQUEST > *lptlSQLRequests = new TemplateList< SQL_REQUEST >;
 
@@ -843,11 +845,14 @@ void Players::RemovePlayer(CString name){
 
 void Players::AddToHistory(unsigned long historyDate, CString historyText){
 
-	CString csQuery;
+    CString account = GetFullAccountName();
+    account.Replace("'", "''");
+    historyText.Replace("'", "''");
+    CString csQuery;
 	csQuery.Format( "INSERT INTO AccHistory(AccountName, HistoryDate, HistoryText) VALUES ('%s', %d,'%s')", 
-                GetFullAccountName(),
+                (LPCTSTR)account,
                 historyDate,
-                historyText);
+                (LPCTSTR)historyText);
     ODBCUsers.SendRequest( csQuery, false );
 
 }
@@ -886,75 +891,34 @@ TemplateList <CStringAndRace> *Players::GetPCs(){
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-void Players::UseDeathLock( void )
-//////////////////////////////////////////////////////////////////////////////////////////
-// Locks player usage. Should never be called except by Death.
-// 
-//////////////////////////////////////////////////////////////////////////////////////////
+void Players::UseDeathLock()
 {
-    _LOG_DEBUG
-        LOG_DEBUG_HIGH,
-        "Trying usagelock(%s).",
-        (LPCTSTR)GetAccount()
-    LOG_	
-    
-    loadingCount++;
-    csUsageLock.Lock();
-    
-    _LOG_DEBUG
-        LOG_DEBUG_HIGH,
-        "Got usagelock(%s). loadingCount=%u.",
-        (LPCTSTR)GetAccount(),
-        loadingCount
-    LOG_	
+    std::unique_lock<std::mutex> guard(usageMutex);
+    usageReleased.wait(guard, [this] { return !usageInProgress; });
+    usageInProgress = true;
 }
 
-//////////////////////////////////////////////////////////////////////////////////////////
-void Players::UseUnlock( const char *lpszFileName, int nLineNumber )
-//////////////////////////////////////////////////////////////////////////////////////////
-// Unlocks player usage.
-// 
-//////////////////////////////////////////////////////////////////////////////////////////
+void Players::UseUnlock(const char*, int)
 {
-    loadingCount--;
-    _LOG_DEBUG
-        LOG_DEBUG_HIGH,
-        "UsageUnlock(%s) at %s(%u). loadingCount=%u",
-        (LPCTSTR)GetAccount(),
-        lpszFileName,
-        nLineNumber,
-        loadingCount
-    LOG_
-	
-    csUsageLock.Unlock();
+    std::lock_guard<std::mutex> guard(usageMutex);
+    usageInProgress = false;
+    usageReleased.notify_one();
 }
 
-//////////////////////////////////////////////////////////////////////////////////////////
-BOOL Players::UsePicklock( const char *lpszFileName, int nLineNumber )
-//////////////////////////////////////////////////////////////////////////////////////////
-// Picklocks player usage.
-// 
-//////////////////////////////////////////////////////////////////////////////////////////
-{   
-    if( csUsageLock.PickLock() ){
-        loadingCount++;
-        _LOG_DEBUG
-            LOG_DEBUG_HIGH,
-            "UsagePicklock(%s) at %s(%u). loadingCount=%u",
-            (LPCTSTR)GetAccount(),
-            lpszFileName,
-            nLineNumber,
-            loadingCount
-        LOG_
-        
-
-        return TRUE;
+BOOL Players::UsePicklock(const char*, int)
+{
+    std::lock_guard<std::mutex> guard(usageMutex);
+    if (usageInProgress) {
+        return FALSE;
     }
-    return FALSE;
+    usageInProgress = true;
+    return TRUE;
 }
 
-bool Players::IsLoading(){
-    return( loadingCount > 0 );
+bool Players::IsLoading()
+{
+    std::lock_guard<std::mutex> guard(usageMutex);
+    return usageInProgress;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -1829,6 +1793,9 @@ bool Players::AccountHeartBeat()
 //  Return bool: True if the SQL dummy messages succed.
 //////////////////////////////////////////////////////////////////////////////////////////
 {
+    if (TFCMessagesHandler::UsesDirectAuth()) {
+        return TFCMessagesHandler::DirectAuthHeartbeat();
+    }
 	// If its an ODBC authentification
 	if( theApp.sAuth.bAuthentificationMethod == ODBC_AUTH ){
 		// Get the ODBC authentification connection.

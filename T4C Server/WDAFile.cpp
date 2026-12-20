@@ -1,6 +1,6 @@
 #include "stdafx.h"
 #include <algorithm>
-#include <memory>
+#include "RustWda.h"
 #include "WDAFile.h"
 #include "Format.h"
 #include "Random.h"
@@ -39,12 +39,11 @@ std::string &WDAFileException::GetExplanation( void )
 // File-scope functions and data.
 namespace{
 //////////////////////////////////////////////////////////////////////////////////////////
-inline BYTE GetRandomByte
+const BYTE* GetWdaMask
 //////////////////////////////////////////////////////////////////////////////////////////
 //  Helper function, returns a random byte.
 // 
 (
- DWORD dwSeed // The seed.
 )
 // Return: inline BYTE, The byte.
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -62,16 +61,14 @@ inline BYTE GetRandomByte
             }                
         }
 
-        inline BYTE GetRandomByte( DWORD dwSeed ){
-            return pbRandom[ dwSeed % BufferSize ];
-        }
+        const BYTE* GetMask() const { return pbRandom; }
 
     private:
         enum{ BufferSize = 3418 };
         BYTE pbRandom[ BufferSize ];
     } cRandomBuffer;
     
-    return cRandomBuffer.GetRandomByte( dwSeed );
+    return cRandomBuffer.GetMask();
 }
 }; // namespace
 
@@ -101,7 +98,8 @@ bool WDAFile::Create
 // Return: bool, true if open succeeded.
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    fFile = fopen( csPath.c_str(), "wb+" );
+    Close();
+    fFile = t4c_wda_open(csPath.c_str(), 1);
     return fFile != NULL;
 }
 
@@ -116,14 +114,9 @@ bool WDAFile::Open
 // Return: bool, true if open succeeded.
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    fFile = fopen( csPath.c_str(), "rb+" );
-    if( fFile == NULL ){
-        return false;
-    }
-    
-    fseek( fFile, 0, SEEK_SET );
-
-    return true;
+    Close();
+    fFile = t4c_wda_open(csPath.c_str(), 0);
+    return fFile != nullptr;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -133,43 +126,8 @@ void WDAFile::Close( void )
 // 
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    if( fFile != NULL ){
-        fclose( fFile );
-        fFile = NULL;
-    }
-
-}
-
-// Encryption/Decryption
-//////////////////////////////////////////////////////////////////////////////////////////
-BYTE WDAFile::Encrypt
-//////////////////////////////////////////////////////////////////////////////////////////
-// Encrypts a byte and returns the encrypted value
-// 
-(
- const BYTE bByte, // The byte to encrypt.
- DWORD dwSeed
-)
-// Return: BYTE, the encrypted byte.
-//////////////////////////////////////////////////////////////////////////////////////////
-{
-    return bByte ^ GetRandomByte( dwSeed );
-}
-
-
-//////////////////////////////////////////////////////////////////////////////////////////
-BYTE WDAFile::Decrypt
-//////////////////////////////////////////////////////////////////////////////////////////
-//  Decrypts the byte and returns the decrypted value
-// 
-(
- const BYTE bByte, // The byte to decrypt.
- DWORD dwSeed
-)
-// Return: BYTE, The decrypted value.
-//////////////////////////////////////////////////////////////////////////////////////////
-{
-    return bByte ^ GetRandomByte( dwSeed );
+    t4c_wda_close(fFile);
+    fFile = nullptr;
 }
 
 // Writing.
@@ -184,26 +142,8 @@ void WDAFile::Write
 )
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    // Buffer is NULL ? You cannot pass NULL to this function.
-    ASSERT( lpBuffer != NULL );
-
-    const BYTE *pbBuffer = reinterpret_cast< const BYTE * >( lpBuffer );
-    
-    // Write the buffer to the file.
-    DWORD i;
-    DWORD dwOffset = ftell( fFile );
-    // We need to do a character-by-character write for stream encryption.
-    for( i = 0; i < dwSize; i++ ){
-        // If fputc fails
-        if( fputc( Encrypt( pbBuffer[ i ], i + dwOffset ), fFile ) == EOF ){
-
-            // Writing failed!
-            ASSERT( false );
-
-            // Throw a WriteError exception.
-            static WDAFileException ex( "Error writting to file", WDAFileException::WriteError );
-            throw( ex );
-        }
+    if (dwSize != 0 && !t4c_wda_write(fFile, lpBuffer, dwSize, GetWdaMask())) {
+        throw WDAFileException("Error writing to WDA file", WDAFileException::WriteError);
     }
 }
 
@@ -358,41 +298,11 @@ void WDAFile::Read
 )
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    BYTE *pbBuffer = static_cast< BYTE * >( lpBuffer );
-    
-    DWORD i;
-    int ch;
-    DWORD dwOffset = ftell( fFile );
-
-    // Do a character-by-character read for stream decryption.
-    for( i = 0; i < dwSize; i++ ){
-        ch = fgetc( fFile );
-        
-        // End of file reached? You should NEVER read passed the end of file with a WDAFile
-        ASSERT( ch != EOF );        
-
-        // If the file is empty, kick-in the run-time exception mechanism.
-        if( ch == EOF ){
-            TFormat cFormat;
-
-            static WDAFileException ex( 
-                cFormat(
-                    "End-of-File reached reading from %s.",
-                    szExceptionText
-                ), 
-                WDAFileException::EndOfFile
-            );
-            // Throw an end-of-file exception.
-            throw( ex );
-        }
-
-        // Decrypt character.
-        ch = Decrypt( ch, i + dwOffset );
-
-        // Append character to buffer.
-        pbBuffer[ i ] = static_cast< BYTE >( ch );
+    if (dwSize != 0 && !t4c_wda_read(fFile, lpBuffer, dwSize, GetWdaMask())) {
+        TFormat format;
+        throw WDAFileException(format("End-of-File reached reading from %s.", szExceptionText),
+            WDAFileException::EndOfFile);
     }
-
 }
 //////////////////////////////////////////////////////////////////////////////////////////
 void WDAFile::Read 
@@ -428,25 +338,22 @@ void WDAFile::Read
 )
 //////////////////////////////////////////////////////////////////////////////////////////
 {
-    DWORD dwStringSize = 0xABCD;
+    DWORD size = 0;
+    Read(size);
 
-    // Read the string size.
-    Read( dwStringSize );
-
-    // The string size wasn't fetched!
-    ASSERT( dwStringSize != 0xABCD );
-    
-    // Create a new buffer to hold the string.
-    std::unique_ptr< char[] > apBuffer( new char[ dwStringSize + 1 ] );
-
-    // Read the string from the file.
-    Read( apBuffer.get(), dwStringSize, "a string" );
-
-    // NULL terminate the string.
-    apBuffer.get()[ dwStringSize ] = 0;
-
-    // Assign this buffer to the string.
-    csString = const_cast< const char * >( apBuffer.get() );
+    uint64_t remaining = 0;
+    if (!t4c_wda_remaining(fFile, &remaining) || size > remaining || size > csString.max_size()) {
+        throw WDAFileException("Invalid WDA string length", WDAFileException::EndOfFile);
+    }
+    std::string text(size, '\0');
+    if (size != 0) {
+        Read(&text[0], size, "a string");
+        const auto terminator = text.find('\0');
+        if (terminator != std::string::npos) {
+            text.resize(terminator);
+        }
+    }
+    csString.swap(text);
 }
 //////////////////////////////////////////////////////////////////////////////////////////
 void WDAFile::Read

@@ -136,7 +136,11 @@ void CDeadlockDetector::DeadlockCheckThread
 				GetThreadContext( watch.hThreadHandle, &sContext );
 				
                 sException.ContextRecord = &sContext;
-                sException.ExceptionRecord->ExceptionAddress = (void *)sContext.Eip;			
+                #if defined(_M_X64)
+                sException.ExceptionRecord->ExceptionAddress = reinterpret_cast<void*>(sContext.Rip);
+#else
+                sException.ExceptionRecord->ExceptionAddress = reinterpret_cast<void*>(sContext.Eip);
+#endif			
 
                 // Manually create a thread exception.
                 TFCException *excp = new TFCException;

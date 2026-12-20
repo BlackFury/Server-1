@@ -1,6 +1,6 @@
-#![cfg_attr(all(windows, not(test)), no_std)]
+#![cfg_attr(all(windows, not(test), not(feature = "direct-auth")), no_std)]
 
-#[cfg(all(windows, not(test)))]
+#[cfg(all(windows, not(test), not(feature = "direct-auth")))]
 #[panic_handler]
 fn abort_on_panic(_: &core::panic::PanicInfo<'_>) -> ! {
     extern "C" {
@@ -8,6 +8,13 @@ fn abort_on_panic(_: &core::panic::PanicInfo<'_>) -> ! {
     }
     unsafe { abort() }
 }
+
+#[cfg(feature = "direct-auth")]
+mod auth;
+#[cfg(feature = "direct-auth")]
+mod database;
+#[cfg(feature = "direct-auth")]
+mod wda;
 
 pub const COLLISION_RAY: u32 = 0;
 pub const ATTACK_RAY: u32 = 1;

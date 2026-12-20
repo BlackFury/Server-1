@@ -7,6 +7,9 @@
 #include "Broadcast.h"
 #include "TFCServerGP.h"
 #include <eh.h>
+#include <cstdlib>
+#include <memory>
+#include "RustAuth.h"
 #include "Random.h"
 #include "TFCMessagesHandler.h"
 #include "SkillListing.h"
@@ -147,6 +150,8 @@ namespace{
     };
 
     PacketFunc FuncTable[ RQ_QUANTITY ];    
+    bool useDirectAuth = false;
+    std::unique_ptr<AuthDatabase, decltype(&t4c_auth_close)> directAuth(nullptr, t4c_auth_close);
     cODBCMage ODBCAuth;    
 
 
@@ -200,6 +205,28 @@ cODBCMage *TFCMessagesHandler::GetODBCAuth( void )
 //////////////////////////////////////////////////////////////////////////////////////////
 {
     return &ODBCAuth;
+}
+
+bool TFCMessagesHandler::UsesDirectAuth() {
+    return useDirectAuth;
+}
+
+bool TFCMessagesHandler::DirectAuthHeartbeat() {
+    return t4c_auth_ping(directAuth.get()) == 1;
+}
+
+void TFCMessagesHandler::WriteDirectCredits(LPCTSTR account, DWORD credits) {
+    CString query;
+    query.Format("UPDATE %s SET %s=? WHERE %s=?",
+        (LPCTSTR)theApp.sAuth.csODBC_Table,
+        (LPCTSTR)theApp.sAuth.csODBC_Credits,
+        (LPCTSTR)theApp.sAuth.csODBC_Account);
+    if (t4c_auth_write_credits(directAuth.get(), query, account, credits) != 1) {
+        _LOG_DEBUG
+            LOG_GEN_ERRORS,
+            "Could not update account credits through the direct authentication connection."
+        LOG_
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -312,18 +339,29 @@ void TFCMessagesHandler::Create( void )
 	// by Asteryh for pvp ranking
 	RegisterFunction( RQFUNC_GetPvpRanking, RQ_GetPvpRanking );
     
-    // Does the user use ODBC authentification?
-    if( theApp.sAuth.bAuthentificationMethod == ODBC_AUTH ){
-        _LOG_DEBUG
-            LOG_DEBUG_LVL4,
-            "Connecting to ODBC authentication database."
-        LOG_
-
-        // Create the ODBC interface.
-        ODBCAuth.Connect( theApp.sAuth.csODBC_DSN, theApp.sAuth.csODBC_DBUser, theApp.sAuth.csODBC_DBPwd );
+    const char* url = std::getenv("T4C_AUTH_MYSQL_URL");
+    if (!url) {
+        url = std::getenv("T4C_DATABASE_URL");
     }
-    ODBCAuth.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
-    //ODBCAuth.ConnectOption( SQL_AUTOCOMMIT, SQL_AUTOCOMMIT_OFF );	
+    useDirectAuth = url != nullptr;
+    if (useDirectAuth || theApp.sAuth.bAuthentificationMethod == ODBC_AUTH) {
+        if (useDirectAuth) {
+            theApp.sAuth.bAuthentificationMethod = ODBC_AUTH;
+            if (theApp.sAuth.csODBC_Table.IsEmpty()) {
+                theApp.sAuth.csODBC_Table = "T4CUsers";
+            }
+            directAuth.reset(t4c_auth_open(url));
+            if (!directAuth) {
+                _LOG_DEBUG
+                    LOG_CRIT_ERRORS,
+                    "Invalid T4C_AUTH_MYSQL_URL for direct account authentication."
+                LOG_
+            }
+        } else {
+            ODBCAuth.Connect();
+            ODBCAuth.CloseCursor();
+        }
+    }
 
     _LOG_DEBUG
         LOG_DEBUG_LVL4,
@@ -1633,7 +1671,9 @@ void AsyncRQFUNC_CreatePlayer
     char receive;
 
 	// Wait for saving.
+    _LOG_DEBUG LOG_ALWAYS, "Character creation: worker waiting for pending saves." LOG_
     user->self->WaitForSaving();
+    _LOG_DEBUG LOG_ALWAYS, "Character creation: worker starting character creation." LOG_
 	
 	//user->Lock();
 	receive = user->self->load_character( lpStruct->csName, user->GetAccount(), lpStruct->lpbAnswers );
@@ -1643,7 +1683,8 @@ void AsyncRQFUNC_CreatePlayer
 	sending << (char)receive;		
 
 	user->self->packet_stats(sending);			
-	user->self->SendPlayerMessage( sending );
+    user->self->SendPlayerMessage( sending );
+    _LOG_DEBUG LOG_ALWAYS, "Character creation: queued response 25 with status %u.", static_cast<unsigned int>(static_cast<unsigned char>(receive)) LOG_
 
 	//user->Unlock();
 
@@ -1710,7 +1751,8 @@ void TFCMessagesHandler::RQFUNC_CreatePlayer
                 // Format the player name to make it legal.
                 FormatPlayerName::Format( &lpStruct->csName );
 
-				delete lpbName;
+				delete [] lpbName;
+				lpbName = NULL;
 				// Fill default parameters
 				FILL_ASYNC_PARAMS( lpStruct->sParams );
 
@@ -1718,21 +1760,26 @@ void TFCMessagesHandler::RQFUNC_CreatePlayer
                 lpStruct->csName.TrimRight();
 
 				// Call loading function asynchronously to avoid loading jams.
-				AsyncFuncQueue::GetMainQueue()->Call( AsyncRQFUNC_CreatePlayer, lpStruct );
+                _LOG_DEBUG LOG_ALWAYS, "Character creation: queueing worker." LOG_
+                AsyncFuncQueue::GetMainQueue()->Call( AsyncRQFUNC_CreatePlayer, lpStruct );
 						
 			}catch(TFCPacketException *e){
 				user->UseUnlock(__FILE__, __LINE__);
 				if( lpbName != NULL ){
-					delete lpbName;
+					delete [] lpbName;
 				}
 
-				LOG_PACKET_ERROR( "RQ_CreatePlayer" );
+                _LOG_DEBUG LOG_ALWAYS, "Character creation: could not read request payload." LOG_
+                LOG_PACKET_ERROR( "RQ_CreatePlayer" );
 				delete e;
 			}
-		}else{
-			user->UseUnlock(__FILE__, __LINE__);
-		}
-	}
+        } else {
+            _LOG_DEBUG LOG_ALWAYS, "Character creation: session state refused request; registered=%d in_game=%d.", user->registred, user->in_game LOG_
+            user->UseUnlock(__FILE__, __LINE__);
+        }
+    } else {
+        _LOG_DEBUG LOG_ALWAYS, "Character creation: another player operation is pending." LOG_
+    }
 
     RQ_FOOTER( "RQ_CreatePlayer" );
 }
@@ -2372,88 +2419,68 @@ void TFCMessagesHandler::AsyncRQFUNC_RegisterAccountODBC
    {
         bool boAccountSuccessfullyLoggedOn = false;
 
-        // Do authentification
         CString csQuery;
         BOOL boAuth = TRUE;
         BOOL boDBError = FALSE;
+        char szPassword[250] = {};
+        const bool checkCredits = !theApp.sAuth.csODBC_Credits.IsEmpty();
 
-        char szPassword[ 250 ];
-        szPassword[ 0 ] = 0;
-
-        char cSendingCode = 0;
-        
-        char szAccount[ 1024 ];
-
-		lpStruct->csAccount.MakeLower();
-        Players::QuotedAccount( szAccount, lpStruct->csAccount );
-
-
-        ODBCAuth.Lock(); //BLBLBLBL commented
-
-        TRACE( "\r\nAccountName=%s.", szAccount );
-
-        // If user wants credits checking.
-        if( !theApp.sAuth.csODBC_Credits.IsEmpty() ){                    
-            csQuery.Format(
-                "SELECT %s, %s FROM %s WHERE %s='%s'",
-                theApp.sAuth.csODBC_Pwd,
-                theApp.sAuth.csODBC_Credits,
-                theApp.sAuth.csODBC_Table,
-                theApp.sAuth.csODBC_Account,
-                szAccount
-            );
-        }
-        // Otherwise user doesn't want credits checking.
-        else{
-            csQuery.Format(
-                "SELECT %s FROM %s WHERE %s='%s'",
-                theApp.sAuth.csODBC_Pwd,
-                theApp.sAuth.csODBC_Table,
-                theApp.sAuth.csODBC_Account,
-                szAccount
-            );
+        lpStruct->csAccount.MakeLower();
+        if (checkCredits) {
+            csQuery.Format("SELECT %s, %s FROM %s WHERE %s=",
+                (LPCTSTR)theApp.sAuth.csODBC_Pwd,
+                (LPCTSTR)theApp.sAuth.csODBC_Credits,
+                (LPCTSTR)theApp.sAuth.csODBC_Table,
+                (LPCTSTR)theApp.sAuth.csODBC_Account);
+        } else {
+            csQuery.Format("SELECT %s FROM %s WHERE %s=",
+                (LPCTSTR)theApp.sAuth.csODBC_Pwd,
+                (LPCTSTR)theApp.sAuth.csODBC_Table,
+                (LPCTSTR)theApp.sAuth.csODBC_Account);
         }
 
-        // Append the supplied where statement if it exists.
-        if( !theApp.sAuth.csODBC_Where.IsEmpty() ){
+        if (useDirectAuth) {
+            csQuery += "?";
+        } else {
+            char szAccount[1024];
+            Players::QuotedAccount(szAccount, lpStruct->csAccount);
+            csQuery += "'";
+            csQuery += szAccount;
+            csQuery += "'";
+        }
+        if (!theApp.sAuth.csODBC_Where.IsEmpty()) {
             csQuery += " AND (";
             csQuery += theApp.sAuth.csODBC_Where;
             csQuery += ")";
         }
 
-        // Send the request
-        if( ODBCAuth.SendRequest( (LPCTSTR)csQuery ) )
-		{                        
-            if( ODBCAuth.Fetch() )
-			{
-                // Fetch password.
-                ODBCAuth.GetString( 1, szPassword, 250 );
-
-                // Fetch credits fields if it exists.
-                if( !theApp.sAuth.csODBC_Credits.IsEmpty() )
-				{
-                    ODBCAuth.GetDWORD( 2, &dwUserCredits );
+        int accountStatus = -1;
+        if (useDirectAuth) {
+            uint32_t credits = dwUserCredits;
+            accountStatus = t4c_auth_lookup(directAuth.get(), csQuery,
+                lpStruct->csAccount, szPassword, sizeof(szPassword),
+                checkCredits ? &credits : nullptr);
+            dwUserCredits = credits;
+        } else {
+            ODBCAuth.Lock();
+            if (ODBCAuth.SendRequest(csQuery)) {
+                accountStatus = 0;
+                if (ODBCAuth.Fetch()) {
+                    ODBCAuth.GetString(1, szPassword, sizeof(szPassword));
+                    if (checkCredits) {
+                        ODBCAuth.GetDWORD(2, &dwUserCredits);
+                    }
+                    accountStatus = 1;
                 }
             }
-			else
-			{
-                csErrorMsg = _DEFAULT_STR( 462 );
-                boAuth = FALSE;
-            }
-        }else
-		{
-            boDBError = TRUE;
+            ODBCAuth.CloseCursor();
+            ODBCAuth.Unlock();
+        }
+        if (accountStatus <= 0) {
             boAuth = FALSE;
-            csErrorMsg = _DEFAULT_STR( 459 );
-        }                    
-
-        // If no DB error occured
-        //if( boDBError ){
-            // Cancel data fetch operation.
-            ODBCAuth.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close//BLBLBL commented
-        //}
-    
-        ODBCAuth.Unlock();//BLBLBBL commented
+            boDBError = accountStatus < 0;
+            csErrorMsg = boDBError ? _DEFAULT_STR(459) : _DEFAULT_STR(462);
+        }
 
 		// If password encryption has been requested
 		if( theApp.dwEncryptedPassword )
@@ -2483,7 +2510,7 @@ void TFCMessagesHandler::AsyncRQFUNC_RegisterAccountODBC
         if( boDBError ){
 			_LOG_PC
 				LOG_CRIT_ERRORS, 
-				"User %s was denied access because ODBC authentication server "
+				"User %s was denied access because the authentication database "
 				"did not answer.",
                 (LPCTSTR)lpStruct->csAccount
 			LOG_

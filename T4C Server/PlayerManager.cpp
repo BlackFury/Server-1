@@ -303,7 +303,7 @@ void CPlayerManager::DeletePlayer
     
 
     // If logoffs have not been stopped.
-    PostQueuedCompletionStatus( hDeletionIo, 0, reinterpret_cast< DWORD >( lpPlayer ), NULL );    
+    PostQueuedCompletionStatus( hDeletionIo, 0, reinterpret_cast< ULONG_PTR >( lpPlayer ), NULL );    
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -330,7 +330,7 @@ void CPlayerManager::AsyncDeletePlayer
     while( boMaintenance )
 	{
         DWORD dwBytes = 0;
-        DWORD dwPlayerAddress = 0;
+        ULONG_PTR dwPlayerAddress = 0;
         LPOVERLAPPED lpOverlapped = NULL;
     
         ENTER_TIMEOUT;
