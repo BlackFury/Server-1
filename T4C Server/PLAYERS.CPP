@@ -1635,74 +1635,28 @@ void Players::PageNotification( void )
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-bool Players::AccountLogged
-//////////////////////////////////////////////////////////////////////////////////////////
-//  Determines if a player is already logged on, on another server perhaps.
-// 
-(
- const CString &csAccountName, // The name to verify
- LPCSTR szIP                    // Textual IP adress of player.
-)
-// Return: bool, true if the player is already logged on.
-//////////////////////////////////////////////////////////////////////////////////////////
+bool Players::OnlineDatabaseAvailable()
 {
-	ODBCUsers.Lock();
-	TFormat format;  
-    bool boLogged = false;
-    if( !ODBCUsers.SendRequest( format(
-                "INSERT INTO OnlineUsers(MachineName,AccountName,PlayerName,IPaddr) VALUES ('%s','%s','<%s>','%s')",
-                (LPCTSTR)theApp.csMachineName,
-                (LPCTSTR)csAccountName,
-                _STR( 2846, _DEFAULT_LNG ),
-                szIP
-            ), false ) )
-	{
-        // He is logged somewhere (this or another server).
-        boLogged = true;
-    }
-	ODBCUsers.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
+    return ODBCUsers.EnsureConnected();
+}
 
-    ODBCUsers.Unlock();
-
-    return boLogged;
-	//on accept les multi connexion
-
-	
+bool Players::AccountLogged( const CString &csAccountName, LPCSTR szIP, bool &databaseError )
+{
+    const uint32_t duplicateKey = 1062;
     ODBCUsers.Lock();
-	//BLBL : check si le joueur est déjà connecté pour pas générer d'erreur SQL :
-	CString csQuery;
-#ifdef MSSQLSERVER
-	csQuery.Format( "SELECT TOP 1 AccountName FROM OnlineUsers WHERE AccountName='%s'", (LPCTSTR)csAccountName ); //BLBBL 05/01/2011
-#else
-	csQuery.Format( "SELECT AccountName FROM OnlineUsers WHERE AccountName='%s' LIMIT 1", (LPCTSTR)csAccountName ); //BLBBL 05/01/2011
-#endif
-	ODBCUsers.SendRequest( csQuery );	
-
-	if ( ODBCUsers.Fetch() ) {
-	
-		boLogged=true;
-	
-	}else // Send a request to fetch the user from the OnlineUsers table
-		  
-		  ODBCUsers.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close;//on "repositionne le curseur" (truc bizarre de MSSQL si on fait 2 requetes qui se suivent)          
-		  if( !ODBCUsers.SendRequest( format(
-                "INSERT INTO OnlineUsers(MachineName,AccountName,PlayerName,IPaddr) VALUES ('%s','%s','<%s>','%s')",
-                (LPCTSTR)theApp.csMachineName,
-                (LPCTSTR)csAccountName,
-                _STR( 2846, _DEFAULT_LNG ),
-                szIP
-            ), false ) )
-	{
-        // He is logged somewhere (this or another server).
-        boLogged = true;
-    }
-
-    // Otherwise the player isn't there.
-    ODBCUsers.CloseCursor();//BLBLBL 11/12/2010 : Cancel=>Close
-
+    TFormat format;
+    const bool inserted = ODBCUsers.SendRequest( format(
+        "INSERT INTO OnlineUsers(MachineName,AccountName,PlayerName,IPaddr) VALUES ('%s','%s','<%s>','%s')",
+        (LPCTSTR)theApp.csMachineName,
+        (LPCTSTR)csAccountName,
+        _STR( 2846, _DEFAULT_LNG ),
+        szIP
+    ), false ) != FALSE;
+    const bool alreadyLogged = !inserted && ODBCUsers.LastServerError() == duplicateKey;
+    databaseError = !inserted && !alreadyLogged;
+    ODBCUsers.CloseCursor();
     ODBCUsers.Unlock();
-
-    return boLogged;
+    return alreadyLogged;
 }
 
 /////////////////////////////////////////

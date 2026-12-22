@@ -1532,6 +1532,10 @@ int Character::LoadCharacter
 
 	// Lock the ODBC connection
 	ODBCCharRead.Lock();
+    if( !ODBCCharRead.EnsureConnected() ){
+        ODBCCharRead.Unlock();
+        return 6;
+    }
 	ODBCCharRead.SendRequest( (LPCTSTR)csQuery );
     _LOG_DEBUG
         LOG_DEBUG_HIGH,

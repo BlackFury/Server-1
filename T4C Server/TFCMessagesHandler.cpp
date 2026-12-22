@@ -2373,6 +2373,7 @@ void TFCMessagesHandler::AsyncRQFUNC_RegisterAccountODBC
 
 	TFCPacket sending;
     CString csErrorMsg;
+    bool onlineDbError = false;
     DWORD dwUserCredits = 0xFFFFFFFF;
 
 	sending.SetPacketSeedID( lpStruct->packetSeedID );
@@ -2401,6 +2402,10 @@ void TFCMessagesHandler::AsyncRQFUNC_RegisterAccountODBC
         sending << (char)1;
    
    }
+   else if( !Players::OnlineDatabaseAvailable() ){
+        csErrorMsg = _DEFAULT_STR( 459 );
+        sending << (char)1;
+   }
    // If multi account per IP isn't allowed
    else if( (nMaxAccountPerIP != 0) && (Players::IPLogged( inet_ntoa( lpStruct->sockAddr.sin_addr ) ) >= nMaxAccountPerIP) )
    {
@@ -2408,9 +2413,9 @@ void TFCMessagesHandler::AsyncRQFUNC_RegisterAccountODBC
        sending << (char)1;
    }
    // Otherwise if the user is already logged on this, or another server.    
-   else if( Players::AccountLogged( lpStruct->csAccount, inet_ntoa( lpStruct->sockAddr.sin_addr ) ) ){            
+   else if( Players::AccountLogged( lpStruct->csAccount, inet_ntoa( lpStruct->sockAddr.sin_addr ), onlineDbError ) || onlineDbError ){
         // If player is logged on a server.
-        csErrorMsg = _DEFAULT_STR( 2845 );
+        csErrorMsg = onlineDbError ? _DEFAULT_STR( 459 ) : _DEFAULT_STR( 2845 );
         sending << (char)1;
    }
    else

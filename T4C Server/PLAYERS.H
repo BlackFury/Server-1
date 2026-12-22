@@ -157,7 +157,8 @@ public:
 
     void            SetRadiusPortID( DWORD dwPortID ){ dwRadiusPortID = dwPortID; };
 
-    static bool     AccountLogged( const CString &csAccountName, LPCSTR szIP );
+    static bool     OnlineDatabaseAvailable();
+    static bool     AccountLogged( const CString &csAccountName, LPCSTR szIP, bool &databaseError );
 	static int 		IPLogged( LPCSTR szIP );
     static bool     AccountHeartBeat( void );
     static void     AccountLoggonFailed( const CString &csAccountName );

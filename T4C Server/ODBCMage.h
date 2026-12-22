@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -30,6 +31,9 @@ public:
     void Disconnect();
     void SetManualCommit();
     void CheckDisconnectError();
+    // Call before starting an operation, never from within a transaction.
+    bool EnsureConnected();
+    std::uint32_t LastServerError();
     void Lock();
     void Unlock();
 

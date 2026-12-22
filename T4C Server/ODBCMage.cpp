@@ -108,6 +108,28 @@ void cODBCMage::CheckDisconnectError() {
     }
 }
 
+bool cODBCMage::EnsureConnected() {
+    std::lock_guard<std::recursive_mutex> lock(connectionLock);
+    if (t4c_db_alive(database)) {
+        return true;
+    }
+
+    t4c_db_close(database);
+    database = t4c_db_open(std::getenv("T4C_DATABASE_URL"));
+    if (!database) {
+        _LOG_DEBUG LOG_GEN_ERRORS, "Could not reconnect to MariaDB." LOG_
+        return false;
+    }
+
+    _LOG_DEBUG LOG_ALWAYS, "Reconnected to MariaDB before starting a database operation." LOG_
+    return true;
+}
+
+uint32_t cODBCMage::LastServerError() {
+    std::lock_guard<std::recursive_mutex> lock(connectionLock);
+    return t4c_db_last_server_error(database);
+}
+
 void cODBCMage::Lock() {
     connectionLock.lock();
 }
@@ -240,7 +262,7 @@ void cODBCMage::WriteBatches() {
         bool saved;
         {
             std::lock_guard<std::recursive_mutex> lock(connectionLock);
-            saved = SendRequest("START TRANSACTION") != FALSE;
+            saved = EnsureConnected() && SendRequest("START TRANSACTION") != FALSE;
             if (!saved) {
                 _LOG_DEBUG LOG_GEN_ERRORS, "Save batch failed to start its transaction." LOG_
             }
