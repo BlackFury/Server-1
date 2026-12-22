@@ -425,6 +425,7 @@ private:
 
     WORD wLang;
 
+    bool AppendSaveRequests(TemplateList<SQL_REQUEST>* requests);
     static void DataSaveCallback( DWORD dwSaveResult, LPVOID lpData );
     
     inline void SavingStart( void );

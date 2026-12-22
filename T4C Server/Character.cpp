@@ -817,52 +817,13 @@ void Character::DataSaveCallback
 	self->SavingStop();
 }
 
-//////////////////////////////////////////////////////////////////////////////////////////
-BOOL Character::SaveCharacter( BOOL boCallback )
-//////////////////////////////////////////////////////////////////////////////////////////
-// Saves a character
-// 
-// Return: BOOL, TRUE if character could be saved.
-//////////////////////////////////////////////////////////////////////////////////////////
+// The caller holds the character lock while taking its save snapshot.
+bool Character::AppendSaveRequests(TemplateList<SQL_REQUEST>* lptlSQLRequests)
 {
-	// Saving starts.
-
-	if (boSavingOnProgress) {
-		_LOG_DEBUG
-			LOG_DEBUG_LVL3,
-			"Save of character %s refused, a save is already on progress.",
-			(LPCTSTR)GetTrueName()
-		LOG_
-		return TRUE;//FALSE; //BLBLBL si une sauvegarde du joueur est déjà en cours on arrête la nouvelle tentative de sauvegarde
-	} else {
-		_LOG_DEBUG
-			LOG_DEBUG_LVL3,
-			"Save of character %s accepted, no other save was on progress, starting now...",
-			(LPCTSTR)GetTrueName()
-		LOG_
-		boSavingOnProgress = TRUE;//autrement on positionne le boolean qui indique qu'on vient de démarrer.
-    }  
-    if( boCallback )
-	{
-        SavingStart();
-    }
-
-    Lock();
-
-    // Load the deferred loaded effects before saving.
-    DeferredLoadEffects();
-
 	CString csQuery;
 	CString csTemp;
 	DWORD dwUserID = GetID();
 	BOOL boDBError = FALSE;	// if there is a database error.
-		
-	if( _died_ )
-	{
-		SetWL( wlDeathPos );
-	}
-
-	TemplateList< SQL_REQUEST > *lptlSQLRequests = new TemplateList< SQL_REQUEST >;
 
 	/////////////////////////////////////////////////////////////////////////////////
 	// Saves the objects	
@@ -1395,6 +1356,68 @@ BOOL Character::SaveCharacter( BOOL boCallback )
 	);
 
 	ADD_QUERY
+
+    return !boDBError;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+BOOL Character::SaveCharacter( BOOL boCallback )
+//////////////////////////////////////////////////////////////////////////////////////////
+// Saves a character
+//
+// Return: BOOL, TRUE if character could be saved.
+//////////////////////////////////////////////////////////////////////////////////////////
+{
+	// Saving starts.
+
+	if (boSavingOnProgress) {
+		_LOG_DEBUG
+			LOG_DEBUG_LVL3,
+			"Save of character %s refused, a save is already on progress.",
+			(LPCTSTR)GetTrueName()
+		LOG_
+		return TRUE;//FALSE; //BLBLBL si une sauvegarde du joueur est déjà en cours on arrête la nouvelle tentative de sauvegarde
+	} else {
+		_LOG_DEBUG
+			LOG_DEBUG_LVL3,
+			"Save of character %s accepted, no other save was on progress, starting now...",
+			(LPCTSTR)GetTrueName()
+		LOG_
+		boSavingOnProgress = TRUE;//autrement on positionne le boolean qui indique qu'on vient de démarrer.
+    }
+    if( boCallback )
+	{
+        SavingStart();
+    }
+
+    Lock();
+
+    // Load the deferred loaded effects before saving.
+    DeferredLoadEffects();
+
+	if( _died_ )
+	{
+		SetWL( wlDeathPos );
+	}
+
+	TemplateList< SQL_REQUEST > *lptlSQLRequests = new TemplateList< SQL_REQUEST >;
+
+    if( !AppendSaveRequests( lptlSQLRequests ) ){
+        lptlSQLRequests->AnnihilateList();
+        delete lptlSQLRequests;
+        boSavingOnProgress = FALSE;
+        Unlock();
+
+        _LOG_DEBUG
+            LOG_GEN_ERRORS,
+            "Could not prepare a complete save for character %s.",
+            (LPCTSTR)GetTrueName()
+        LOG_
+        if( boCallback ){
+            DataSaveCallback( BATCH_FAILED, this );
+        }
+        return FALSE;
+    }
 
 	ODBCCharAsyncSave.Lock();//BLBLBL je tente de remettre un lock ICI pour éviter les cas de double sauvegarde de personnages
 	                         // notamment en cas où un joueur ramasse un objet pendant sa sauvegarde automatique (ça le fait planter)
