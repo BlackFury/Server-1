@@ -1990,11 +1990,9 @@ bool LoadPlayer
             (LPCTSTR)lpStruct->csAccount
         LOG_
 
-        // User was probably already online. Accept it.
-        csErrorMsg = _DEFAULT_STR( 453 );
-        sending << (char)0;
-
-        boAccountSuccessfullyLoggedOn = true;
+        // Without a player object the request must release its online reservation.
+        csErrorMsg = _DEFAULT_STR( 455 );
+        sending << (char)1;
     }
 
 

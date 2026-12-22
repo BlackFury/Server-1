@@ -276,13 +276,16 @@ void CPlayerManager::DeletePlayer
         i++;
     }
 
-    // Tell the chatter channels to delete this player.
-    GetChatter().Remove( lpPlayer );
-
-    // If unit hasn't been found, there's nothing to remove.
+    // If the player was already removed, release the locks before returning.
     if( !boFound ){
+        cFetchLock.Unlock();
+        cUserLock.Unlock();
+        cMaintenanceLock.Unlock();
         return;
     }
+
+    // Tell the chatter channels to delete this player.
+    GetChatter().Remove( lpPlayer );
 
     // One less user!
     nUserCount--;
